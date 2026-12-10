@@ -1,492 +1,241 @@
 {
-  "fileTypes": ["os"],
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "OmniScript",
   "scopeName": "source.omniscript",
+  "fileTypes": [
+    "os"
+  ],
   "patterns": [
-    { "include": "#directives" },
-    { "include": "#statements" },
-    { "include": "#shebang" }
+    {
+      "include": "#shebang"
+    },
+    {
+      "include": "#statements"
+    }
   ],
   "repository": {
-    "shebang": {
-      "name": "comment.line.shebang.omniscript",
-      "match": "^#!.*$"
-    },
-    "directives": {},
-    "statements": {
-      "patterns": [
-        { "include": "#comments" },
-        { "include": "#lineComment" },
-        { "include": "#blockComment" },
-        { "include": "#shebang" },
-        { "include": "#keywords" },
-        { "include": "#types" },
-        { "include": "#import-statements" },
-        { "include": "#declarations" },
-        { "include": "#functions" },
-        { "include": "#literals" },
-        { "include": "#generics" },
-        { "include": "#variables" },
-        { "include": "#punctuation" }
-      ]
-    },
     "comments": {
       "patterns": [
-        { "include": "#lineComment" },
-        { "include": "#blockComment" }
+        {
+          "name": "comment.line.double-slash.documentation.omniscript",
+          "match": "///(?!/).*$"
+        },
+        {
+          "name": "comment.line.double-slash.omniscript",
+          "match": "//.*$"
+        },
+        {
+          "include": "#block-comment"
+        }
       ]
     },
-    "lineComment": {
-      "name": "comment.line.double-slash.omniscript",
-      "match": "//.*$"
-    },
-    "blockComment": {
+    "block-comment": {
       "name": "comment.block.omniscript",
       "begin": "/\\*",
       "end": "\\*/",
-      "pattern": [{ "include": "#blockComment" }]
-    },
-    "keywords": {
       "patterns": [
         {
-          "name": "keyword.control.omniscript",
-          "match": "\\b(if|else|while|for|return|with|as|new|include|import|extends|from)\\b"
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "shebang": {
+      "name": "comment.line.shebang.omniscript",
+      "match": "\\A#!.*$"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.triple.raw.omniscript",
+          "begin": "(?<!\\w)r\"\"\"",
+          "end": "\"\"\""
         },
         {
-          "name": "keyword.operator.omniscript",
-          "match": "\\bas\\b"
+          "name": "string.quoted.double.raw.omniscript",
+          "begin": "(?<!\\w)r\"",
+          "end": "\""
         },
         {
-          "name": "storage.type.function.omniscript",
-          "match": "\\b(function|fn)\\b"
+          "name": "string.quoted.single.raw.omniscript",
+          "begin": "(?<!\\w)r'",
+          "end": "'|$"
         },
         {
-          "name": "storage.type.declaration.omniscript",
-          "match": "\\b(let|const|var|struct|enum|class|union|mixin|interface)\\b"
+          "name": "string.quoted.other.backtick.raw.omniscript",
+          "begin": "(?<!\\w)r`",
+          "end": "`"
+        },
+        {
+          "name": "string.quoted.double.triple.omniscript",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.triple.omniscript",
+          "begin": "'''",
+          "end": "'''",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.other.backtick.triple.omniscript",
+          "begin": "```",
+          "end": "```",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.omniscript",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.char.omniscript",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.other.backtick.omniscript",
+          "begin": "`",
+          "end": "`",
+          "patterns": [
+            {
+              "name": "constant.character.escape.omniscript",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.template.expression.omniscript",
+              "begin": "\\$\\{",
+              "end": "\\}",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.definition.template-expression.begin.omniscript"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.definition.template-expression.end.omniscript"
+                }
+              },
+              "contentName": "meta.embedded.line.omniscript",
+              "patterns": [
+                {
+                  "include": "#statements"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "type-core": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "name": "keyword.control.can.omniscript",
+          "match": "\\bcan\\b(?=\\s+[A-Za-z_])"
+        },
+        {
+          "name": "keyword.control.extends.omniscript",
+          "match": "\\bextends\\b"
+        },
+        {
+          "match": "\\b(align)\\s*(\\()\\s*(\\d+)\\s*(\\))",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.omniscript"
+            },
+            "2": {
+              "name": "meta.brace.round.omniscript"
+            },
+            "3": {
+              "name": "constant.numeric.integer.omniscript"
+            },
+            "4": {
+              "name": "meta.brace.round.omniscript"
+            }
+          }
         },
         {
           "name": "storage.modifier.omniscript",
-          "match": "\\b(static|public|private|override|deprecated|heap|intrinsic|extern|volatile)\\b"
+          "match": "\\bvolatile\\b"
         },
         {
-          "name": "storage.type.module.omniscript",
-          "match": "\\bmodule\\b"
+          "include": "#fn-type"
         },
         {
-          "name": "variable.language.omniscript",
-          "match": "\\bthis\\b"
+          "include": "#generic-args-type"
         },
         {
           "name": "keyword.type.omniscript",
-          "match": "\\b(int|int8|int16|int32|i32|int64|i64|int128|i256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|void|half|f16|float|f32|double|f64|f80|fp128|f128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
-        }
-      ]
-    },
-    "types": {
-      "patterns": [
-        {
-          "name": "meta.type.alias.omniscript", 
-          "match": "\\b(type|using)\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s*=|;)",
-          "captures": {
-            "1": { "name": "keyword.declaration.type.omniscript" },
-            "2": { "name": "entity.name.type.omniscript" }
-          }
+          "match": "\\b(?:int|int8|int16|int32|int64|int128|int256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|bigint|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|char16|char32|void|any|variant|string|utf8|utf16|utf32|half|f16|float|f32|double|f64|f80|f128|fp128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
         },
         {
-          "name": "meta.type.declaration.omniscript",
-          "match": "\\b(enum)(?:\\s+(class))?\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*\\()",
-          "captures": {
-            "1": { "include": "#keywords" },
-            "2": { "name": "storage.modifier.omniscript" },
-            "3": { "name": "entity.name.type.omniscript" }
-          }
+          "name": "entity.name.type.parameter.omniscript",
+          "match": "\\b[A-Za-z_]\\w*\\b(?=\\s+extends\\b)"
         },
         {
-          "name": "meta.type.declaration.omniscript",
-          "match": "\\b(struct|class|union|interface|mixin|enum)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*[\\{;])",
-          "captures": {
-            "1": { "include": "#keywords" },
-            "2": { "name": "entity.name.type.omniscript" }
-          }
-        },
-        {
-          "name": "entity.name.type.omniscript",
-          "match": "(?<=:)s*([a-zA-Z_][a-zA-Z0-9_]*(?:\\.[a-zA-Z_][a-zA-Z0-9_]*)*)\\b"
-        },
-        {
-          "name": "entity.name.type.omniscript",
-          "match": "(?:\\bnew\\s+(?:heap\\s+)?)([a-zA-Z_][a-zA-Z0-9_]+)(?=\\s*[\\(\\{])"
-        },
-        {
-          "name": "entity.other.inherited-class.mixin.omniscript",
-          "match": "(?<=\\bwith\\s)([A-Za-z_][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
+          "match": "\\b([A-Za-z_]\\w*)\\s*(\\.)(?=\\s*[A-Za-z_])",
           "captures": {
             "1": {
-              "name": "entity.other.inherited-class.mixin.omniscript"
-            }
-          }
-        },
-        {
-          "name": "entity.name.type.omniscript",
-          "match": "(?:\\bnew\\s+(?:heap\\s+)?)([a-zA-Z_][a-zA-Z0-9_]+)(?=\\s*\\()",
-          "captures": {
-            "1": { "name": "entity.name.type.omniscript" }
-          }
-        },
-        {
-          "name": "entity.name.type.omniscript",
-          "match": "(?:\\b(?:new\\s+)?(?:heap\\s+)?)([a-zA-Z_][a-zA-Z0-9_]+)(?=\\s*\\{)"
-        },
-        {
-          "name": "entity.name.type.omniscript",
-          "match": "(?:\\b(?:new\\s+)?(?:heap\\s+)?)([a-zA-Z_][a-zA-Z0-9_]+)(?=\\s*\\{)"
-        },
-        {
-          "name": "entity.name.function",
-          "match": "(?<!\\bnew\\s+)(?<!\\bheap\\s+)(?<!\\bnew\\s+heap\\s+)\\b([a-zA-Z_][a-zA-Z0-9_]+)(?=\\s*\\()"
-        },
-        {
-          "name": "meta.type.annotation",
-          "begin": "(?<=\\:)\\s*",
-          "end": "(?=\\s*[=;,)])",
-          "patterns": [
-            {
-              "name": "keyword.type",
-              "match": "\\b(int|int8|int16|int32|i32|int64|i64|int128|i2nt56|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|void|half|f16|float|f32|double|f64|f80|fp128|f128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
+              "name": "entity.name.namespace.omniscript"
             },
-            {
-              "name": "entity.name.type.omniscript",
-              "match": "\\b(?!int\\b|int8\\b|int16\\b|int32\\b|i32\\b|int64\\b|i64\\b|int128\\b|i2nt56\\b|int512\\b|int1024\\b|i8\\b|i16\\b|i32\\b|i64\\b|i128\\b|i256\\b|i512\\b|i1024\\b|BigInt\\b|uint\\b|uint8\\b|uint16\\b|uint32\\b|uint64\\b|uint128\\b|uint256\\b|uint512\\b|uint1024\\b|u8\\b|u16\\b|u32\\b|u64\\b|u128\\b|u256\\b|u512\\b|u1024\\b|bool\\b|char\\b|void\\b|half\\b|f16\\b|float\\b|f32\\b|double\\b|f64\\b|f80\\b|fp128\\b|f128\\b|long_double\\b|x86_fp80\\b|x86_80bit\\b|x87_FP80\\b|Intel_FP80\\b|ppc_fp128\\b|PPC_double_extended\\b|PPC_F128\\b|PPC_Quad\\b)[a-zA-Z_][a-zA-Z0-9_]*(?:<[^<>]+>)?"
+            "2": {
+              "name": "punctuation.accessor.omniscript"
             }
-          ]
-        }
-      ]
-    },
-    "import-statements": {
-      "name": "meta.import.named.omniscript",
-      "begin": "\\bimport\\b",
-      "end": "\\b(?:from\\s+(?:(?:(?:\"|\\')\\s*)?[\\w,\\s]+))?(?:(?:(?:\"|\\')\\s*))?(?:;|$)",
-      "patterns": [
-        {
-          "name": "meta.import.names",
-          "match": "\\{\\s*([\\w,\\s]+)\\s*\\}",
-          "patterns": [
-            { "include": "#keywords" },
-            {
-              "name": "entity.name.type.omniscript",
-              "match": "\b([a-zA-Z_][a-zA-Z0-9_]*)\b"
-            }
-          ]
-        }
-      ]
-    },
-    "declarations": {
-      "patterns": [
-        {
-          "name": "meta.variable.declaration.omniscript",
-          "match": "\\b(let|const|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(:)\\s*([a-zA-Z_][a-zA-Z0-9_]*)",
-          "captures": {
-            "1": { "name": "storage.type.omniscript" },
-            "2": { "include": "#variables" },
-            "3": { "include": "punctuation.separator.type.omniscript" },
-            "4": { "include": "#types" }
           }
-        }
-      ]
-    },
-    "functions": {
-      "patterns": [
-        {
-          "name": "entity.name.function.omniscript",
-          "match": "\\b(?!new\\b|heap\\b|enum\\b|class\\b|struct\\b|union\\b|interface\\b|mixin\\b)([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=<(?:[^<>]|<[^<>]*>)*>\\s*\\()"
         },
-        {
-          "name": "entity.name.function.constructor.omniscript",
-          "match": "\\bconstructor(?=\\s*\\()"
-        },
-        {
-          "name": "entity.name.function.destructor.omniscript",
-          "match": "(?<=\\~)\\bdestructor\\b(?=\\s*\\()"
-        }
-      ]
-    },
-    "variables": {
-      "patterns": [
-        {
-          "name": "variable.other.local",
-          "match": "(?<!\\btype\\s+)\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*=)"
-        },
-        {
-          "name": "variable.other.enum-name",
-          "match": "\\b([A-Z][a-zA-Z0-9_]*)\\b(?=\\()"
-        },
-        {
-          "name": "variable.other.enum-value",
-          "match": "\\b([a-z][a-zA-Z0-9_]*)\\b(?=\\s*,|\\s*\\})"
-        },
-        {
-          "name": "variable.other",
-          "match": "(?<!\\btype\\s+)\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b"
-        }
-      ]
-    },
-    "literals": {
-      "patterns": [
-        {
-          "name": "constant.language.boolean.omniscript",
-          "match": "\\b(true|false)\\b"
-        },
-        {
-          "name": "constant.language.nulls.omniscript",
-          "match": "\\b(null|nullptr)\\b"
-        },
-        {
-          "name": "constant.language.this.omniscript",
-          "match": "\\bthis\\b"
-        },
-        {
-          "name": "constant.numeric.integer.omniscript",
-          "match": "-?\\b\\d+\\b"
-        },
-        {
-          "name": "constant.numeric.hex.omniscript",
-          "match": "-?\\b0[xX][0-9a-fA-F]+\\b"
-        },
-        {
-          "name": "constant.numeric.float.omniscript",
-          "match": "-?(\\b\\d+\\.\\d*|\\.\\d+|\\d+)([eE][-+]?\\d+)?[fFdD]?\\b"
-        },
-        {
-          "begin": "(\\br)(\"\"\")",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.double.triple.raw.omniscript" }
-          },
-          "end": "\"\"\"",
-          "endCaptures": {
-            "0": { "name": "string.regexp.double.triple.raw.omniscript" }
-          },
-          "contentName": "string.regexp.double.triple.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "begin": "(\\br)(''')",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.single.triple.raw.omniscript" }
-          },
-          "end": "'''",
-          "endCaptures": {
-            "0": { "name": "string.regexp.single.triple.raw.omniscript" }
-          },
-          "contentName": "string.regexp.single.triple.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "begin": "(\\br)(```)",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.other.backtick.triple.raw.omniscript" }
-          },
-          "end": "```",
-          "endCaptures": {
-            "0": { "name": "string.regexp.other.backtick.triple.raw.omniscript" }
-          },
-          "contentName": "string.regexp.other.backtick.triple.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "begin": "(\\br)(\")",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.double.raw.omniscript" }
-          },
-          "end": "\"",
-          "endCaptures": {
-            "0": { "name": "string.regexp.double.raw.omniscript" }
-          },
-          "contentName": "string.regexp.double.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "begin": "(\\br)(')",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.single.raw.omniscript" }
-          },
-          "end": "'",
-          "endCaptures": {
-            "0": { "name": "string.regexp.single.raw.omniscript" }
-          },
-          "contentName": "string.regexp.single.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "begin": "(\\br)(`)",
-          "beginCaptures": {
-            "1": { "name": "storage.type.string.omniscript" },
-            "2": { "name": "string.regexp.other.backtick.raw.omniscript" }
-          },
-          "end": "`",
-          "endCaptures": {
-            "0": { "name": "string.regexp.other.backtick.raw.omniscript" }
-          },
-          "contentName": "string.regexp.other.backtick.raw.omniscript",
-          "patterns": []
-        },
-        {
-          "name": "string.quoted.double.triple.omniscript",
-          "begin": "\"\"\"",
-          "end": "\"\"\"",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.single.triple.omniscript",
-          "begin": "'''",
-          "end": "'''",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.other.backtick.triple.omniscript",
-          "begin": "```",
-          "end": "```",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.double.omniscript",
-          "begin": "\"",
-          "end": "\"",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.single.omniscript",
-          "begin": "'",
-          "end": "'",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.other.backtick.omniscript",
-          "begin": "`",
-          "end": "`",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.double.omniscript",
-          "begin": "\"",
-          "end": "\"",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.single.omniscript",
-          "begin": "'",
-          "end": "'",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.other.backtick.omniscript",
-          "begin": "`",
-          "end": "`",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.double.triple.omniscript",
-          "begin": "\"\"\"",
-          "end": "\"\"\"",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.single.triple.omniscript",
-          "begin": "'''",
-          "end": "'''",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "string.quoted.other.backtick.triple.omniscript",
-          "begin": "```",
-          "end": "```",
-          "patterns": [
-            {
-              "name": "constant.character.escape.omniscript",
-              "match": "\\\\."
-            }
-          ]
-        },
-        {
-          "name": "constant.character.omniscript",
-          "match": "'(?:[^'\\\\]|\\\\.)'"
-        }
-      ]
-    },
-    "generics": {
-      "name": "meta.generic.declaration.omniscript",
-      "begin": "(<|\\b([a-zA-Z_][a-zA-Z0-9_]*)s*)(?=\\s*[a-zA-Z_]\\w*(?:\\s+extends\\s+[^>]+)?(\\s*,\\s*[a-zA-Z_]\\w*(\\s+extends\\s+[^>]+)?)*\\s*(?:<|>))",
-      "end": "<|>",
-      "patterns": [
-        { "include": "#punctuation" },
-        { "include": "#comments" },
-        { "include": "#types" },
         {
           "name": "entity.name.type.omniscript",
-          "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b"
+          "match": "\\b[A-Za-z_]\\w*\\b"
         },
         {
-          "name": "support.type.omniscript",
-          "match": "\\b(any|variant)\\b"
+          "name": "keyword.array.omniscript",
+          "match": "\\[\\s*(?:\\d[\\d_]*|[A-Za-z_]\\w*)?\\s*\\]"
+        },
+        {
+          "name": "keyword.pointer.omniscript",
+          "match": "\\*+"
+        },
+        {
+          "name": "keyword.reference.omniscript",
+          "match": "&+"
+        },
+        {
+          "name": "keyword.optional.omniscript",
+          "match": "\\?"
+        },
+        {
+          "name": "punctuation.separator.arrow.omniscript",
+          "match": "=>"
         },
         {
           "name": "punctuation.separator.union.omniscript",
@@ -496,114 +245,987 @@
           "name": "punctuation.separator.comma.omniscript",
           "match": ","
         },
-        { "include": "#generics" }
+        {
+          "name": "punctuation.definition.variadic.omniscript",
+          "match": "\\.\\.\\."
+        },
+        {
+          "include": "#ctor-args"
+        }
+      ]
+    },
+    "fn-type": {
+      "name": "meta.type.function.omniscript",
+      "begin": "\\b(fn|closure)\\b\\s*(\\()",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.omniscript"
+        },
+        "2": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "match": "(?<![\\w.])([A-Za-z_]\\w*)\\s*(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.omniscript"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value"
+            }
+          }
+        },
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "generic-args-type": {
+      "name": "meta.generic.omniscript",
+      "begin": "<",
+      "end": ">",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.begin.omniscript"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.end.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "paren-type": {
+      "begin": "\\G\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "ctor-args": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#statements"
+        }
+      ]
+    },
+    "type-annotation": {
+      "name": "meta.type.annotation.omniscript",
+      "begin": "(?<=:)[ \\t]*(?=(?:\\b(?:int|int8|int16|int32|int64|int128|int256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|bigint|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|char16|char32|void|any|variant|string|utf8|utf16|utf32|half|f16|float|f32|double|f64|f80|f128|fp128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b|\\bvolatile\\b|\\b(?:fn|closure)\\b|(?![A-Z][A-Z0-9_]+\\b(?!\\s*\\.))(?>[A-Z]\\w*)(?!\\s*\\()|[a-z_]\\w*(?:\\.\\w+)*(?=[*&?<\\[])))",
+      "end": "(?=\\s*(?:=(?!>)|[;,){}]|//|/\\*))|$",
+      "patterns": [
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "variable-declaration": {
+      "patterns": [
+        {
+          "name": "meta.variable.declaration.omniscript",
+          "begin": "\\b(let|var)\\b\\s+([A-Za-z_]\\w*)\\s*(:)\\s*",
+          "end": "(?=\\s*(?:=(?!>)|[;,){}]|//|/\\*))|$",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "variable.other.readwrite.omniscript"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#paren-type"
+            },
+            {
+              "include": "#type-core"
+            }
+          ]
+        },
+        {
+          "name": "meta.variable.declaration.omniscript",
+          "begin": "\\b(const)\\b\\s+([A-Za-z_]\\w*)\\s*(:)\\s*",
+          "end": "(?=\\s*(?:=(?!>)|[;,){}]|//|/\\*))|$",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "variable.other.constant.omniscript"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#paren-type"
+            },
+            {
+              "include": "#type-core"
+            }
+          ]
+        },
+        {
+          "name": "meta.variable.declaration.omniscript",
+          "match": "\\b(let|var)\\b\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "variable.other.readwrite.omniscript"
+            }
+          }
+        },
+        {
+          "name": "meta.variable.declaration.omniscript",
+          "match": "\\b(const)\\b\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "variable.other.constant.omniscript"
+            }
+          }
+        }
+      ]
+    },
+    "return-type": {
+      "name": "meta.type.return.omniscript",
+      "begin": "(?<=\\))\\s*=>\\s*",
+      "end": "(?=[{;,)=]|//|/\\*)|$",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.separator.arrow.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "import-statement": {
+      "name": "meta.import.omniscript",
+      "begin": "\\b(import|include)\\b",
+      "end": ";|$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.import.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "name": "meta.import.names.omniscript",
+          "patterns": [
+            {
+              "name": "keyword.control.as.omniscript",
+              "match": "\\bas\\b"
+            },
+            {
+              "name": "variable.other.import.omniscript",
+              "match": "\\b[A-Za-z_]\\w*\\b"
+            },
+            {
+              "name": "punctuation.separator.comma.omniscript",
+              "match": ","
+            }
+          ]
+        },
+        {
+          "match": "\\b(as)\\b\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.as.omniscript"
+            },
+            "2": {
+              "name": "entity.name.namespace.omniscript"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.from.omniscript",
+          "match": "\\bfrom\\b"
+        },
+        {
+          "name": "keyword.operator.wildcard.omniscript",
+          "match": "\\*"
+        }
+      ]
+    },
+    "module-declaration": {
+      "match": "\\b(module)\\b\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.module.omniscript"
+        },
+        "2": {
+          "name": "entity.name.namespace.omniscript"
+        }
+      }
+    },
+    "enum-declaration": {
+      "patterns": [
+        {
+          "name": "meta.enum.omniscript",
+          "begin": "\\b(enum)\\b(?:\\s+(class)\\b)?\\s+([A-Za-z_]\\w*)\\s*(\\{)",
+          "end": "\\}",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "storage.modifier.omniscript"
+            },
+            "3": {
+              "name": "entity.name.type.enum.omniscript"
+            },
+            "4": {
+              "name": "punctuation.definition.block.begin.omniscript"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.end.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "variable.other.enummember.omniscript",
+              "match": "\\b[A-Za-z_]\\w*\\b(?=\\s*(?:[=,}]|$|//|/\\*))"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#operators"
+            },
+            {
+              "name": "punctuation.separator.comma.omniscript",
+              "match": ","
+            }
+          ]
+        },
+        {
+          "match": "\\b(enum)\\b(?:\\s+(class)\\b)?\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.omniscript"
+            },
+            "2": {
+              "name": "storage.modifier.omniscript"
+            },
+            "3": {
+              "name": "entity.name.type.enum.omniscript"
+            }
+          }
+        }
+      ]
+    },
+    "type-declaration": {
+      "match": "\\b(struct|class|union|interface|mixin)\\b\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.declaration.omniscript"
+        },
+        "2": {
+          "name": "entity.name.type.omniscript"
+        }
+      }
+    },
+    "type-alias": {
+      "name": "meta.type.alias.omniscript",
+      "begin": "\\b(type|using)\\b\\s+([A-Za-z_]\\w*)\\s*(=)",
+      "end": ";|$",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.declaration.omniscript"
+        },
+        "2": {
+          "name": "entity.name.type.omniscript"
+        },
+        "3": {
+          "name": "keyword.operator.assignment.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type-core"
+        }
+      ]
+    },
+    "function-declaration": {
+      "patterns": [
+        {
+          "match": "\\b(function)\\b(?:\\s+([A-Za-z_]\\w*))?",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.omniscript"
+            },
+            "2": {
+              "name": "entity.name.function.omniscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(fn)\\b\\s+([A-Za-z_]\\w*)(?=\\s*[(<])",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.omniscript"
+            },
+            "2": {
+              "name": "entity.name.function.omniscript"
+            }
+          }
+        }
+      ]
+    },
+    "bare-metal": {
+      "patterns": [
+        {
+          "name": "storage.modifier.safe.omniscript",
+          "match": "\\bsafe\\b(?=\\s*(?:\\{|function\\b|fn\\b|class\\b|struct\\b|(?:public|private|protected|static|async)\\b)|\\s*;\\s*$)"
+        },
+        {
+          "name": "storage.modifier.omniscript",
+          "match": "\\b(?:interrupt|naked)\\b(?=\\s+(?:function|fn)\\b)"
+        },
+        {
+          "name": "storage.modifier.omniscript",
+          "match": "\\bpacked\\b(?=\\s+struct\\b)"
+        },
+        {
+          "name": "meta.asm.omniscript",
+          "begin": "\\b(asm)\\b\\s*(\\{)(?=\\s*(?:code|in|out|clobber|dialect)\\b)",
+          "end": "\\}",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.asm.omniscript"
+            },
+            "2": {
+              "name": "punctuation.definition.block.begin.omniscript"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.block.end.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?:^|(?<=[{;]))\\s*\\b(code|in|out|clobber|dialect)\\b",
+              "captures": {
+                "1": {
+                  "name": "keyword.control.asm-entry.omniscript"
+                }
+              }
+            },
+            {
+              "include": "#statements"
+            }
+          ]
+        },
+        {
+          "match": "\\b(asm)\\b(?:\\s+(att|intel)\\b)?(?=\\s*\\(\\s*\\\")",
+          "captures": {
+            "1": {
+              "name": "keyword.other.asm.omniscript"
+            },
+            "2": {
+              "name": "storage.modifier.omniscript"
+            }
+          }
+        }
+      ]
+    },
+    "attributes": {
+      "name": "entity.other.attribute-name.omniscript",
+      "match": "\\[\\[[^\\]\\n]*\\]\\]"
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(for)\\s*(\\()\\s*([A-Za-z_]\\w*)\\s+(in)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.omniscript"
+            },
+            "2": {
+              "name": "punctuation.definition.parameters.begin.omniscript"
+            },
+            "3": {
+              "name": "variable.other.readwrite.omniscript"
+            },
+            "4": {
+              "name": "keyword.control.in.omniscript"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.omniscript",
+          "match": "\\b(?:if|else|while|for|do|switch|case|default|break|continue|return|defer|delete|as|extends|with|try|catch|finally|throw|await)\\b"
+        },
+        {
+          "name": "keyword.control.match.omniscript",
+          "match": "\\bmatch\\b(?=\\s*\\([^\\n]*\\)\\s*(?:\\{|$))"
+        },
+        {
+          "name": "keyword.control.arena.omniscript",
+          "match": "\\barena\\b(?=\\s+[A-Za-z_]\\w*\\s*\\{)"
+        },
+        {
+          "name": "storage.type.function.omniscript",
+          "match": "\\b(?:function|fn)\\b|\\bclosure\\b(?=\\s*\\()"
+        },
+        {
+          "name": "storage.type.declaration.omniscript",
+          "match": "\\b(?:let|const|struct|enum|class)\\b"
+        },
+        {
+          "name": "storage.modifier.omniscript",
+          "match": "\\b(?:static|public|private|protected|abstract|constexpr|mutable|thread_local|extern|virtual|override|final|inline|noexcept|explicit|volatile|intrinsic|async)\\b"
+        },
+        {
+          "name": "variable.language.omniscript",
+          "match": "\\bthis\\b"
+        },
+        {
+          "name": "keyword.operator.sizeof.omniscript",
+          "match": "\\bsizeof\\b"
+        },
+        {
+          "name": "support.function.builtin.omniscript",
+          "match": "\\b(?:offsetof|static_assert)\\b"
+        },
+        {
+          "name": "keyword.type.omniscript",
+          "match": "\\b(?:int|int8|int16|int32|int64|int128|int256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|bigint|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|char16|char32|void|any|variant|string|utf8|utf16|utf32|half|f16|float|f32|double|f64|f80|f128|fp128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
+        }
+      ]
+    },
+    "sizeof-region": {
+      "begin": "\\b(sizeof|offsetof)\\b\\s*(\\()",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.operator.sizeof.omniscript"
+        },
+        "2": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "meta.brace.round.omniscript"
+        }
+      },
+      "patterns": [
+        {
+          "name": "keyword.type.omniscript",
+          "match": "\\b(?:int|int8|int16|int32|int64|int128|int256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|bigint|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|char16|char32|void|any|variant|string|utf8|utf16|utf32|half|f16|float|f32|double|f64|f80|f128|fp128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
+        },
+        {
+          "name": "entity.name.type.omniscript",
+          "match": "\\b[A-Z]\\w*\\b(?!\\s*[(.])"
+        },
+        {
+          "include": "#statements"
+        }
+      ]
+    },
+    "new-expression": {
+      "match": "\\b(new)\\b(\\s*\\([^()]*\\))?\\s*(?:\\b(heap)\\b\\s+)?([A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*)?",
+      "captures": {
+        "1": {
+          "name": "keyword.control.new.omniscript"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#statements"
+            }
+          ]
+        },
+        "3": {
+          "name": "storage.modifier.omniscript"
+        },
+        "4": {
+          "patterns": [
+            {
+              "name": "keyword.type.omniscript",
+              "match": "\\b(?:int|int8|int16|int32|int64|int128|int256|int512|int1024|i8|i16|i32|i64|i128|i256|i512|i1024|BigInt|bigint|uint|uint8|uint16|uint32|uint64|uint128|uint256|uint512|uint1024|u8|u16|u32|u64|u128|u256|u512|u1024|usize|size_t|bool|char|char16|char32|void|any|variant|string|utf8|utf16|utf32|half|f16|float|f32|double|f64|f80|f128|fp128|long_double|x86_fp80|x86_80bit|x87_FP80|Intel_FP80|ppc_fp128|PPC_double_extended|PPC_F128|PPC_Quad)\\b"
+            },
+            {
+              "match": "\\b([A-Za-z_]\\w*)\\s*(\\.)",
+              "captures": {
+                "1": {
+                  "name": "entity.name.namespace.omniscript"
+                },
+                "2": {
+                  "name": "punctuation.accessor.omniscript"
+                }
+              }
+            },
+            {
+              "name": "entity.name.type.omniscript",
+              "match": "[A-Za-z_]\\w*"
+            }
+          ]
+        }
+      }
+    },
+    "cast-expression": {
+      "match": "\\b(as)\\b\\s+((?:volatile\\s+)?[A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*(?:<[^<>;]*(?:<[^<>;]*>[^<>;]*)*>)?(?:\\s*(?:\\*+(?!\\s*[\\w(])|&(?!&)(?!\\s*[\\w(])|\\?(?!\\s*[\\w(])|\\[\\s*\\d*\\s*\\]))*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.as.omniscript"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#type-core"
+            }
+          ]
+        }
+      }
+    },
+    "special-functions": {
+      "patterns": [
+        {
+          "match": "\\b(can)\\s*(\\[\\]=?|<<=?|>>=?|[-+*/%]=?|==|!=|<=?|>=?|&|\\||\\^|!|~|\\+\\+|--)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.control.can.omniscript"
+            },
+            "2": {
+              "name": "entity.name.function.operator.omniscript"
+            }
+          }
+        },
+        {
+          "name": "meta.can-clause.omniscript",
+          "begin": "\\b(can)\\b(?=\\s+(?!as\\b|implicit\\b)[A-Za-z_])",
+          "end": "(?=[{;])",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.can.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "entity.name.type.interface.omniscript",
+              "match": "\\b[A-Za-z_]\\w*\\b(?=\\s*(?:[,{;]|$))"
+            },
+            {
+              "include": "#type-core"
+            }
+          ]
+        },
+        {
+          "match": "\\b(can)\\b(?=\\s+(?:implicit\\s+)?as\\b)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.can.omniscript"
+            }
+          }
+        },
+        {
+          "name": "storage.modifier.implicit.omniscript",
+          "match": "\\bimplicit\\b(?=\\s+as\\b)"
+        },
+        {
+          "match": "(~)\\s*(destructor)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.destructor.omniscript"
+            },
+            "2": {
+              "name": "entity.name.function.destructor.omniscript"
+            }
+          }
+        },
+        {
+          "name": "entity.name.function.constructor.omniscript",
+          "match": "\\bconstructor(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.destructor.omniscript",
+          "match": "\\bdestructor(?=\\s*\\()"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.omniscript",
+          "match": "\\b0[xX][0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.omniscript",
+          "match": "\\b0[bB][01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.omniscript",
+          "match": "\\b\\d[\\d_]*\\.\\d[\\d_]*(?:[eE][-+]?\\d+)?\\b|\\b\\d[\\d_]*[eE][-+]?\\d+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.omniscript",
+          "match": "\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.omniscript",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.omniscript",
+          "match": "\\b(?:null|nullptr)\\b"
+        }
+      ]
+    },
+    "generic-call": {
+      "patterns": [
+        {
+          "name": "meta.generic.omniscript",
+          "begin": "\\b([A-Z]\\w*)\\s*(<)(?=(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))*>)*)>)*)>\\s*[({:])",
+          "end": ">",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.name.type.omniscript"
+            },
+            "2": {
+              "name": "punctuation.definition.generic.begin.omniscript"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.generic.end.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#type-core"
+            }
+          ]
+        },
+        {
+          "name": "meta.generic.omniscript",
+          "begin": "\\b([a-z_]\\w*)\\s*(<)(?=(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))*>)*)>)*)>\\s*[({:])",
+          "end": ">",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.name.function.omniscript"
+            },
+            "2": {
+              "name": "punctuation.definition.generic.begin.omniscript"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.generic.end.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#type-core"
+            }
+          ]
+        },
+        {
+          "name": "meta.generic.omniscript",
+          "begin": "(?<=\\w)\\s*(<)(?=(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?>(?:(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))|<(?:[\\w\\s,*?.\\[\\]]|\\|(?!\\|))*>)*)>)*)>\\s*[({:])",
+          "end": ">",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.generic.begin.omniscript"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.generic.end.omniscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#type-core"
+            }
+          ]
+        }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "name": "entity.name.function.omniscript",
+          "match": "\\b[A-Za-z_]\\w*\\b(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.omniscript",
+          "match": "(?<=\\.|->)[A-Za-z_]\\w*(?=\\s*\\()"
+        },
+        {
+          "name": "variable.other.property.omniscript",
+          "match": "(?<=\\.|->)[A-Za-z_]\\w*\\b"
+        },
+        {
+          "name": "entity.name.type.omniscript",
+          "match": "\\b[A-Z]\\w*\\b(?=\\s*\\{)"
+        },
+        {
+          "name": "entity.name.namespace.omniscript",
+          "match": "\\b[A-Z]\\w*\\b(?=\\s*\\.)"
+        },
+        {
+          "name": "variable.other.constant.omniscript",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.range.omniscript",
+          "match": "\\.\\.<"
+        },
+        {
+          "name": "keyword.operator.range.omniscript",
+          "match": "(?<=[\\w)\\]]|[\\w)\\]]\\s)\\.\\.\\."
+        },
+        {
+          "name": "punctuation.accessor.arrow.omniscript",
+          "match": "->"
+        },
+        {
+          "name": "punctuation.separator.arrow.omniscript",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.assignment.compound.omniscript",
+          "match": "<<=|>>=|[-+*/%&|^]="
+        },
+        {
+          "name": "keyword.operator.bitwise.omniscript",
+          "match": "<<|>>"
+        },
+        {
+          "name": "keyword.operator.comparison.omniscript",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.omniscript",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.nullish.omniscript",
+          "match": "\\?\\?"
+        },
+        {
+          "name": "keyword.operator.increment.omniscript",
+          "match": "\\+\\+|--"
+        },
+        {
+          "name": "keyword.operator.bitwise.omniscript",
+          "match": "[&|^~]"
+        },
+        {
+          "name": "keyword.operator.arithmetic.omniscript",
+          "match": "[-+*/%]"
+        },
+        {
+          "name": "keyword.operator.assignment.omniscript",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.ternary.omniscript",
+          "match": "\\?"
+        }
       ]
     },
     "punctuation": {
       "patterns": [
         {
-          "name": "keyword.pointer",
-          "match": "\\*+"
+          "name": "punctuation.accessor.arrow.omniscript",
+          "match": "->"
         },
         {
-          "name": "keyword.reference",
-          "match": "&+"
+          "name": "punctuation.definition.variadic.omniscript",
+          "match": "\\.\\.\\."
         },
         {
-          "name": "keyword.array",
-          "match": "\\[\\d*\\]"
+          "name": "punctuation.accessor.omniscript",
+          "match": "\\."
         },
         {
           "name": "punctuation.separator.key-value",
           "match": ":"
         },
         {
-          "name": "punctuation.separator.member",
-          "match": "\\."
+          "name": "punctuation.terminator.statement.omniscript",
+          "match": ";"
         },
         {
-          "name": "punctuation.separator.arrow",
-          "match": "=>|->|-->"
-        },
-        {
-          "name": "punctuation.definition.parameter",
-          "match": "[\\(\\)]"
-        },
-        {
-          "name": "punctuation.separator.parameter",
+          "name": "punctuation.separator.comma.omniscript",
           "match": ","
         },
         {
-          "name": "punctuation.definition.struct",
-          "match": "\\{\\s*|\\s*\\}"
+          "name": "punctuation.definition.block.begin.omniscript",
+          "match": "\\{"
         },
         {
-          "name": "punctuation.separator.key-value",
-          "match": ":"
+          "name": "punctuation.definition.block.end.omniscript",
+          "match": "\\}"
         },
         {
-          "name": "punctuation.separator.member",
-          "match": "\\."
+          "name": "meta.brace.round.omniscript",
+          "match": "[()]"
         },
         {
-          "name": "punctuation.separator.arrow",
-          "match": "=>|->|-->"
-        },
-        {
-          "name": "punctuation.definition.parameter",
-          "match": "\\("
-        },
-        {
-          "name": "punctuation.definition.parameter-end",
-          "match": "\\)"
-        },
-        {
-          "name": "punctuation.definition.return",
-          "match": "\\b(return)\\b"
-        },
-        {
-          "name": "punctuation.definition.generic",
-          "match": "\\("
-        },
-        {
-          "name": "punctuation.definition.generic-end",
-          "match": "\\)"
-        },
-        {
-          "name": "punctuation.separator.enum",
-          "match": ","
-        },
-        {
-          "name": "punctuation.definition.enum",
-          "match": "\\{\\s*|\\s*\\}"
-        },
-        {
-          "name": "punctuation.section.parameters",
-          "match": "\\("
-        },
-        {
-          "name": "punctuation.separator.parameter",
-          "match": ","
-        },
-        {
-          "name": "punctuation.section.parameters-end",
-          "match": "\\)"
+          "name": "meta.brace.square.omniscript",
+          "match": "[\\[\\]]"
         }
       ]
     },
-    "attributes": {
+    "variables": {
+      "name": "variable.other.omniscript",
+      "match": "\\b[A-Za-z_]\\w*\\b"
+    },
+    "statements": {
       "patterns": [
         {
-          "name": "entity.other.attribute.deprecated.omniscript",
-          "match": "(\\[\\[)\\s*deprecated\\b"
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#import-statement"
+        },
+        {
+          "include": "#module-declaration"
+        },
+        {
+          "include": "#enum-declaration"
+        },
+        {
+          "include": "#type-declaration"
+        },
+        {
+          "include": "#type-alias"
+        },
+        {
+          "include": "#variable-declaration"
+        },
+        {
+          "include": "#function-declaration"
+        },
+        {
+          "include": "#return-type"
+        },
+        {
+          "include": "#bare-metal"
+        },
+        {
+          "include": "#attributes"
+        },
+        {
+          "include": "#special-functions"
+        },
+        {
+          "include": "#new-expression"
+        },
+        {
+          "include": "#cast-expression"
+        },
+        {
+          "include": "#sizeof-region"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#generic-call"
+        },
+        {
+          "include": "#names"
+        },
+        {
+          "include": "#type-annotation"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        },
+        {
+          "include": "#variables"
         }
       ]
-    },
-    "decl-block": {
-      "begin": "\\{",
-      "end": "\\}",
-      "name": "meta.block.omniscript",
-      "patterns": [{ "include": "#variables" }, { "include": "#expressions" }]
     }
   }
 }

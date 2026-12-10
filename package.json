@@ -1,62 +1,552 @@
 {
-    "name": "omniscript-langserver",
-    "displayName": "OmniScript Language Server",
-    "description": "LSP for OmniScript",
-    "version": "0.0.1",
-    "publisher": "0m0g1",
-    "engines": {
-      "vscode": "^1.70.0"
+  "name": "omniscript-langserver",
+  "displayName": "OmniScript Language Server",
+  "description": "OmniScript language support: highlighting, diagnostics, completion, hover, signature help, references, rename, workspace symbols, semantic tokens, run lenses, outline and path links",
+  "version": "0.6.0",
+  "publisher": "0m0g1",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "scripts": {
+    "package": "vsce package"
+  },
+  "main": "./client/main.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "omniscript",
+        "aliases": [
+          "OmniScript",
+          "OS",
+          "Os",
+          "os"
+        ],
+        "extensions": [
+          ".os"
+        ],
+        "configuration": "./client/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "omniscript",
+        "scopeName": "source.omniscript",
+        "path": "./syntaxes/omniscript.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "omniscript",
+        "path": "./snippets/omniscript.code-snippets"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "omniscript-icon-theme",
+        "label": "OmniScript Icon Theme",
+        "path": "./icons/file-icon-theme.json"
+      }
+    ],
+    "themes": [
+      {
+        "label": "OmniScript",
+        "uiTheme": "vs",
+        "path": "./themes/light-theme.json"
+      },
+      {
+        "label": "OmniScript-Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/dark-theme.json"
+      }
+    ],
+    "configuration": {
+      "title": "OmniScript",
+      "properties": {
+        "omniscript.enginePath": {
+          "type": "string",
+          "default": "",
+          "description": "Full path to Osengine.exe. Leave empty to auto-detect bin/Release-*/Osengine.exe above the workspace folder, then PATH."
+        },
+        "omniscript.engineRoot": {
+          "type": "string",
+          "default": "",
+          "description": "Folder to run the engine from (where standard/ lives). Empty = workspace folder."
+        },
+        "omniscript.stdlibRoot": {
+          "type": "string",
+          "default": "standard/1/std.os",
+          "description": "Entry file passed to --doc-list to build the standard library index."
+        },
+        "omniscript.lint": {
+          "type": "string",
+          "enum": [
+            "onSave",
+            "off"
+          ],
+          "default": "onSave",
+          "description": "When to run the compiler (--dry) for diagnostics."
+        },
+        "omniscript.autoEntry": {
+          "type": "boolean",
+          "default": true,
+          "description": "Lint an include fragment through the single sibling file that includes it (e.g. uefi.os via main.os)."
+        },
+        "omniscript.engineArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra arguments for every --dry run. Per-entry flags are better set with a '// @lint-args --target uefi' comment in the entry file."
+        },
+        "omniscript.autoImport": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add `module X = import \"...\";` when completing a standard-library module that is not imported yet, and offer an Import quick-fix on unresolved module names."
+        },
+        "omniscript.autoImportOnType": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add the import automatically when you type `(` after `Module.member` for a standard-library module that is not imported yet (needs omniscript.autoImport)."
+        },
+        "omniscript.runArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra engine options for every Run/Build command, e.g. [\"-O\", \"2\"]. They are placed before the source file."
+        },
+        "omniscript.toolchain": {
+          "type": "string",
+          "default": "",
+          "description": "Passed as --toolchain <folder> (UEFI: the folder with lld-link; Android: the NDK root). Leave empty to use the engine's own search (--setup android installs a bundled NDK; ANDROID_NDK_HOME also works)."
+        },
+        "omniscript.qemuPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path of qemu-system-x86_64 for 'Build UEFI and boot in QEMU' (empty = engine auto-detect)."
+        },
+        "omniscript.ovmfPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path of the OVMF/edk2 .fd firmware for UEFI boot (empty = engine auto-detect)."
+        },
+        "omniscript.debugEnginePath": {
+          "type": "string",
+          "default": "",
+          "description": "Debug build of Osengine.exe used by 'Run with --debug' (only the Debug build writes debug logs). Empty = the Debug-* sibling of enginePath, then bin/Debug-*/ above the workspace."
+        },
+        "omniscript.debugLogDir": {
+          "type": "string",
+          "default": "",
+          "description": "Folder for debug and error logs (relative paths are relative to the engine root). Empty = <engine root>/.omniscript/logs. Every run writes new timestamped files; nothing is deleted or overwritten."
+        },
+        "omniscript.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Run / Debug / Check lenses above `function main` (and UEFI build lenses above `efi_main`)."
+        },
+        "omniscript.semanticTokens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Colour identifiers by what they resolve to (functions, structs, fields, ...) on top of the TextMate grammar."
+        },
+        "omniscript.formatGenerics": {
+          "type": "string",
+          "enum": [
+            "keep",
+            "leading",
+            "trailing"
+          ],
+          "default": "keep",
+          "description": "Placement of generic parameters on top-level functions when formatting: keep as written, leading (<T> on the line above) or trailing (function f<T>(...))."
+        },
+        "omniscript.formatSemicolons": {
+          "type": "string",
+          "enum": [
+            "keep",
+            "add"
+          ],
+          "default": "keep",
+          "description": "Keep statements as written, or add a missing ';' to simple statements (let/const, assignments, calls, return, break, continue, delete, import, include) that end their line. Needs the parser; does nothing if the file has syntax errors."
+        },
+        "omniscript.formatUseParser": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let the formatter use the engine's parser to join line breaks that fall inside a single statement. Off = layout-only formatting."
+        },
+        "omniscript.diagJson": {
+          "type": "boolean",
+          "default": true,
+          "description": "Read compiler diagnostics from the engine's --diag-json output (needs an engine built with that flag; older engines fall back to parsing the text output automatically)."
+        },
+        "omniscript.targets": {
+          "type": "array",
+          "default": [],
+          "description": "Build presets for 'OmniScript: Build for target...'. Each entry is { \"name\": \"Android arm64\", \"args\": [\"--target\", \"android\", \"--target-arch\", \"arm64\"] }. args are engine options placed before the source file; --make is added when args holds no --make/--dry/--execute. Presets are also offered as tasks of type 'omniscript'.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "args"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Name shown in the picker and in the task list."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Engine options, e.g. [\"--target\",\"android\",\"--target-arch\",\"arm64\",\"--toolchain\",\"C:/ndk\"]."
+              }
+            }
+          }
+        },
+        "omniscript.debuggerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Full path to lldb-dap(.exe) used by the OmniScript debugger. Empty = <engine folder>/toolchain/bin, then omniscript.toolchain, then PATH."
+        }
+      }
     },
-    "scripts": {
-      "compile": "tsc -p ./",
-      "watch": "tsc -watch -p ./",
-      "start": "node ./client/extension.js"
-    },
-    "main": "./client/extension.js",
-    "contributes": {
-      "languages": [
+    "commands": [
+      {
+        "command": "omniscript.run",
+        "title": "OmniScript: Run (JIT)",
+        "icon": "$(play)"
+      },
+      {
+        "command": "omniscript.runDebug",
+        "title": "OmniScript: Run with --debug",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "omniscript.build",
+        "title": "OmniScript: Build executable (AOT)",
+        "icon": "$(package)"
+      },
+      {
+        "command": "omniscript.buildDebug",
+        "title": "OmniScript: Build executable with --debug",
+        "icon": "$(bug)"
+      },
+      {
+        "command": "omniscript.dry",
+        "title": "OmniScript: Compile only (--dry)",
+        "icon": "$(check)"
+      },
+      {
+        "command": "omniscript.buildTarget",
+        "title": "OmniScript: Build for target...",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "omniscript.buildLastTarget",
+        "title": "OmniScript: Build for last target",
+        "icon": "$(history)"
+      },
+      {
+        "command": "omniscript.setup",
+        "title": "OmniScript: Set up target tools (Android, Linux)...",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "omniscript.uefi",
+        "title": "OmniScript: Build UEFI and boot in QEMU",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "omniscript.uefiBuild",
+        "title": "OmniScript: Build UEFI only",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "omniscript.watch",
+        "title": "OmniScript: Run and restart on change",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "omniscript.stop",
+        "title": "OmniScript: Stop",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "omniscript.pick",
+        "title": "OmniScript: Run or build...",
+        "icon": "$(play)"
+      },
+      {
+        "command": "omniscript.openLogs",
+        "title": "OmniScript: Open log folder",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "omniscript.selectEngine",
+        "title": "OmniScript: Select Osengine.exe"
+      },
+      {
+        "command": "omniscript.debugAot",
+        "title": "OmniScript: Debug (AOT, native build)",
+        "icon": "$(debug)"
+      },
+      {
+        "command": "omniscript.debugJit",
+        "title": "OmniScript: Debug (JIT = same native build)",
+        "icon": "$(debug)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
         {
-          "id": "omniscript",
-          "aliases": ["OmniScript", "OS", "Os", "os"],
-          "extensions": [".os"],
-          "configuration": "./client/language-configuration.json"
-        }
-      ],
-      "grammars": [
-        {
-          "language": "omniscript",
-          "scopeName": "source.omniscript",
-          "path": "./syntaxes/omniscript.tmLanguage.json"
-        }
-      ],
-      "snippets": [
-        {
-          "language": "omniscript",
-          "path": "./snippets/omniscript.code-snippets"
-        }
-      ],
-      "iconThemes": [
-        {
-          "id": "omniscript-icon-theme",
-          "label": "OmniScript Icon Theme",
-          "path": "./icons/file-icon-theme.json"
-        }
-      ],
-      "themes": [
-        {
-          "label": "OmniScript",
-          "uiTheme": "vs",
-          "path": "./themes/light-theme.json"
+          "command": "omniscript.run",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@1"
         },
         {
-          "label": "OmniScript-Dark",
-          "uiTheme": "vs-dark",
-          "path": "./themes/dark-theme.json"
+          "command": "omniscript.runDebug",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@2"
+        },
+        {
+          "command": "omniscript.pick",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@3"
+        },
+        {
+          "command": "omniscript.debugAot",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "omniscript.pick",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@9"
+        },
+        {
+          "command": "omniscript.buildTarget",
+          "when": "resourceLangId == omniscript",
+          "group": "navigation@10"
         }
       ]
     },
-    "dependencies": {
-      "vscode-languageclient": "^9.0.0"
-    }
-  }
-  
+    "keybindings": [
+      {
+        "command": "omniscript.run",
+        "key": "ctrl+alt+r",
+        "when": "editorLangId == omniscript"
+      },
+      {
+        "command": "omniscript.runDebug",
+        "key": "ctrl+alt+d",
+        "when": "editorLangId == omniscript"
+      },
+      {
+        "command": "omniscript.build",
+        "key": "ctrl+alt+b",
+        "when": "editorLangId == omniscript"
+      },
+      {
+        "command": "omniscript.stop",
+        "key": "ctrl+alt+x",
+        "when": "editorLangId == omniscript"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "omniscript",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "Name of an entry in omniscript.targets."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "linux",
+              "windows",
+              "macos",
+              "freebsd",
+              "android",
+              "ios",
+              "wasm",
+              "uefi"
+            ],
+            "description": "Target OS (--target)."
+          },
+          "arch": {
+            "type": "string",
+            "enum": [
+              "x86_64",
+              "arm64",
+              "x86_32",
+              "arm32",
+              "riscv64",
+              "wasm32",
+              "wasm64"
+            ],
+            "description": "Target architecture (--target-arch)."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Raw engine options, used instead of target/arch."
+          },
+          "file": {
+            "type": "string",
+            "description": "Source file to build. Default: ${file}."
+          }
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[omniscript]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
+    "breakpoints": [
+      {
+        "language": "omniscript"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "omniscript",
+        "label": "OmniScript",
+        "languages": [
+          "omniscript"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "The .os file to build and debug (include fragments are mapped to their entry file). A path to an existing .exe is debugged as is, without building."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "aot",
+                  "jit"
+                ],
+                "default": "aot",
+                "description": "aot or jit: both debug the same native build made with -g (lldb cannot attach to the in-process JIT on Windows). jit only changes the session name."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Arguments passed to the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory of the program. Default: omniscript.engineRoot or the workspace folder."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Extra environment variables for the program."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Break at the start of main."
+              },
+              "engineArgs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Extra engine options for the debug build (placed before the source file)."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "internalConsole",
+                "description": "Where the program's output goes. Use integratedTerminal if the program reads stdin."
+              },
+              "sourceMap": {
+                "type": [
+                  "object",
+                  "array"
+                ],
+                "description": "Path mappings passed to lldb-dap, if breakpoints do not bind."
+              },
+              "initCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "lldb commands run before the program starts."
+              },
+              "summaries": {
+                "type": "boolean",
+                "default": true,
+                "description": "Add lldb type summaries (Str.String shows its text, length and capacity). Set false to see the raw fields."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "omniscript",
+            "request": "launch",
+            "name": "OmniScript: Debug current file",
+            "program": "${file}",
+            "mode": "aot",
+            "args": [],
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "OmniScript: Debug",
+            "description": "Build with debug info and debug the current file",
+            "body": {
+              "type": "omniscript",
+              "request": "launch",
+              "name": "OmniScript: Debug current file",
+              "program": "^\"\\${file}\"",
+              "mode": "aot",
+              "stopOnEntry": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.16"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:omniscript"
+  ],
+  "devDependencies": {
+    "@vscode/vsce": "^3.0.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

@@ -1,0 +1,348 @@
+OMNISCRIPT VS CODE EXTENSION - CONTEXT DUMP (v11)
+Paste this at the start of a new chat. Ask the user to re-upload any file you need to edit.
+
+== PROJECT ==
+User (@0m0g1) is building OmniScript (own compiled language, C++/LLVM engine) and a VS Code extension with
+a language server. Engine repo: C:\dev\omniscript\omniscript. Engine: bin\Release-windows-x86_64\Osengine.exe,
+run from repo root, not on PATH. Uses Windows/PowerShell. Extension = plain JavaScript (no TS build).
+Language files: .os, language id "omniscript", scope source.omniscript.
+
+== EXTENSION LAYOUT (paths from extension root; each JS file starts with a "// path" comment) ==
+package.json                       merged: user's old snippets/iconThemes/themes + my config + deps. engines ^1.82
+language-configuration.json        lives in client/ (package.json points ./client/language-configuration.json)
+.vscode/launch.json                F5 config (extensionHost; opens C:\dev\omniscript\omniscript)
+syntaxes/omniscript.tmLanguage.json  PATCHED grammar (see GRAMMAR)
+client/extension.js                starts LanguageClient -> ../server/server.js (ipc), syncs "omniscript" config
+server/server.js                   LSP: diagnostics, hover, completion, symbols, definition, document links
+server/analysis.js                 pure: lexer, local diagnostics, symbols, include/directive parsing, engine-output parser
+server/stdlib.js                   pure: parses `--doc-list` markdown into an index; completion/hover lookups
+CONTEXT.txt                        this file
+Deps: vscode-languageclient ^9, vscode-languageserver ^9, vscode-languageserver-textdocument. Dev: @vscode/vsce.
+Dev: npm install, F5, Ctrl+Shift+F5 to reload. Install: npx @vscode/vsce package (answer y to repo/licence
+prompts) then code --install-extension x.vsix --force, then Developer: Reload Window.
+User still has snippets/, icons/, themes/ folders (unchanged, referenced by package.json).
+
+== FEATURES DONE (all tested against a fake-engine LSP harness, NOT yet against the real engine in VS Code) ==
+1 Local diagnostics on every change (lexer): unterminated nestable /* */, strings, chars; bracket matching;
+  for-in (unsupported) and closure( warning. `->` (same as `.`), try/catch/async are SUPPORTED: no diagnostics. Dropped when engine reports same line.
+2 Engine diagnostics on save: runs `Osengine --dry -o <tmp>/omniscript-lint/<name>.out [args]`; parses
+  "<kind>: msg" + "--> file:line:col[-endcol]" (1-based, end exclusive) + "help:" lines. Keeps first error per line
+  (engine emits cascades). Stale runs cancelled; engine squiggles cleared on edit.
+3 Engine auto-detect: setting omniscript.enginePath, else walk up from workspace for bin/Release-*/Osengine(.exe), else PATH.
+4 Stdlib index: runs `--doc-list standard/1/std.os -o -` at startup -> completion after `Alias.` and `var.`
+  (type from annotation or `let x = Type(` inference), import-path completion, hover with signature + summary.
+5 Document links: ctrl+click on strings after import/include/from.
+6 Outline, go-to-definition, hover (in-file symbols + /// docs + keyword help), keyword/type/snippet completion.
+7 ENTRY-FILE LINTING (include fragments): a file like uefi.os is only valid inside main.os. Server finds the single
+  sibling .os that `include`s it (chains up to 4 levels), compiles THAT, shows only errors whose file == open file.
+  Explicit override: `// @entry <path>` in the fragment. Flags: `// @lint-args --target uefi` in the ENTRY file
+  (first 40 lines). Settings: autoEntry (true), engineArgs ([]). Saving an entry file re-lints open fragments.
+Settings: enginePath, engineRoot, stdlibRoot (standard/1/std.os), lint (onSave|off), autoEntry, engineArgs.
+
+== ENGINE FACTS (from Engine.cpp, ModuleResolver.cpp, ModuleAndImportStatements.cpp, DocGen.cpp) ==
+- Console.h (header only; Console.cpp NOT seen): error kinds SYNTAX/TYPE/RUNTIME/SEMANTIC/PARSE/LINK/IO/INTERNAL/FATAL + warning,
+  note, help. reportError(type,msg,[suggestion],span), reportErrorWithContext(type,msg,{span,text}...) = multi-span (extra
+  spans are dropped by our parser: only the first `-->` after a header is used). REPORT_ERROR macros append
+  " (in <func> at <file>:<line>)" to messages (we strip it). Dedupes via seenDiagnostics; setErrorDisplayLimit prints
+  "... and N more error(s) not shown". Colour via setColorEnabled (we strip ANSI). analysis.js header regex verified against
+  all 12 kinds (bug fixed: bare warning/note/info now match).
+- Error output format: see feature 2. `--max-errors N`, `--error-log <file>` exist. NO json diagnostics flag, NO include-graph flag.
+- `--dry` = CompileMode::DryCompile. Parse errors stop early ("Parsing failed with N error(s)"); semantic/type errors come
+  from the compile step (slower). It prints "Dry compilation complete. Output written to: <outputPath>". UNVERIFIED whether it
+  writes a file. With --target uefi default output = <src folder>/esp/EFI/BOOT/BOOTX64.EFI and -O defaults to 0.
+  => server always passes -o <temp>. (-o/--output confirmed in Engine.cpp.)
+- Included files are lexed with their OWN path (Lexer(src, resolvedPath)), so errors inside uefi.os are reported as
+  uefi.os:line:col even when compiling main.os. (Basis for the file filter; confirm once with a deliberate typo.)
+- Path resolution: `include`: path as given (cwd) -> importer dir -> std/ / standard/ under toolchain root
+  (standard/<ed>/..., or std/X -> standard/<latest>/X, platform overlays first). `import` (PathSource) also walks ALL
+  ancestors of the importer dir, and tries "<x>.os" for extension-less. std.* / std/* / standard/* are checked first.
+  server.js resolveFile() mirrors this. (The syntax guide's "resolves from launch dir" is only partly right.)
+- include = textual splice, no dedup, order matters (a file only sees what was included before it), nested includes ok,
+  depth-limited. mini_os/main.os is "the ONLY file with include lines": Serial.os, config, gfx, font, mem, uefi, input,
+  ps2, app_*, emu_host, apps, wm. Build: `Osengine.exe --target uefi -O 2 --run docs\examples\mini_os\main.os`.
+- omni.json package manifest is found by walking up from the entry file (fields unknown: PackageManifest.h not seen).
+- Other flags seen: --main-source, --source (multiple sources), --enable-modules, --incremental, --cache-dir, --watch,
+  --entry <fn>, --doc, --doc-all, --doc-search, --kind, --limit, --target (linux|windows|macos|freebsd|android|ios|wasm|uefi).
+- --doc-list markdown: "## std/Audio", then "- `sig` - summary | _(no doc comment)_". Forms: `function f() => T`,
+  `struct X`, `X.method(...) => T`, `X.field: T = v`, `public module A = import "standard/1/A.os"`.
+
+== GRAMMAR FIXES (omniscript.tmLanguage.json) ==
+Bug: `R(` (single-letter, capital) got variable.other.enum-name (call rule needed 2+ chars). Fixed: call rule `+`->`*`,
+new `function-declaration` rule (inserted before #keywords in statements) scoping `function NAME` as entity.name.function.
+Verified with vscode-textmate. Not touched: `(?<=:)s*` in types looks like a typo for `\s*`; module names tokenise as variable.other.
+
+== CASES SEEN ==
+- uefi.os showed `COM1 could not be resolved` / `serialWrite not found`: real engine output when uefi.os compiled alone
+  (it does not include Serial.os; main.os does). Fixed by entry-file linting, needs `// @lint-args --target uefi` in main.os.
+- `Type 'D04' has no member 'n'` on probe I04_class_inherit_plain: genuine engine result (inheritance not supported yet).
+
+== OPEN / NEXT ==
+- User must: replace server files + package.json, add `// @lint-args --target uefi` to main.os, reload, check Output panel
+  line "lint uefi.os via ...main.os (auto) --target uefi". Verify filtering with a deliberate typo in uefi.os.
+- Verify whether --dry writes output (only matters if -o temp were ignored).
+- Hidden by design: errors in the entry file while viewing a fragment (visible when main.os is open).
+- Engine --diag-json patch (optional, moderate value; text parser already works): needs Console.cpp + FileSpan.h (+ Engine.cpp
+  already seen). Plan: Console gets setJsonDiagnostics(bool); reportError/Warning/Note emit one JSON object per line
+  {severity,type,message,help,file,line,col,endLine,endCol}; Engine.cpp parseArguments handles `--diag-json`; server prefers it.
+- Ideas: signature help from index; index in-file struct fields for `this.`; chained `a.b.` completion; JSON diagnostics or
+  include-graph flag in engine (needs Console::reportError source); read omni.json for entry/target (needs manifest source).
+- Engine patching is allowed by user, but I cannot compile it here; only patch with the full file in hand.
+
+== CONVENTIONS WITH USER ==
+Concise answers. Put root-relative path as first-line comment ("// server/server.js"), never "File://". Present changed files.
+Update this CONTEXT.txt whenever something changes. Test method: temp node harness spawning server.js --stdio with a fake
+Osengine.exe script (prints doc-list markdown / error text) and raw LSP JSON-RPC; vscode-textmate + vscode-oniguruma for grammar.
+
+== UPDATE v6 ==
+GRAMMAR (rewritten from scratch against the guide, tested with vscode-textmate on guide snippets, not yet in VS Code):
+ - generics/`extends`, types after `let x:`/`=>`/`as`/`new`/`sizeof(`, heuristic `:` rule, raw strings r"..", r'..', r`..`, templates, asm, packed/interrupt/naked.
+ - Types any|variant restored. `->` is punctuation.accessor.arrow (valid). try/catch/finally/throw/await = keyword.control, async = storage.modifier (no invalid.illegal any more).
+ - Scope renames vs old grammar: raw strings string.quoted.*.raw; parens/braces meta.brace.*. Check themes/ if colours vanish.
+ - Known misfire: `cond ? a : B` colours B as a type. Check client/language-configuration.json has no < > in brackets/autoClosingPairs (verified: ok).
+GO TO DEFINITION (server/analysis.js, pure, tested with node):
+ - analyze(text) -> decls with scopes (kinds: function method struct class interface mixin enum module type variable constant
+   parameter typeparam field enumMember import). definitionAt(text, offset) -> { targets, externals:[{path,name|null}], unresolved, member }.
+ - Handles plain idents (innermost local scope -> members of enclosing type -> globals -> unscoped enum values),
+   member access `a.b`, `a->b`, `this.x`, call chains `m.f().x` (types from `: T`, `= T(`/`new T`, `=> T` returns, `extends` bases),
+   `Alias.Name` / named imports (externals). globalDecls(text, name) searches other files.
+ - server.js onDefinition DONE (untested in VS Code; node --check only): definitionAt -> externals (resolveFile + globalDecls) -> in-file targets
+   -> include graph of the file and of its entry file (visibleFiles). Completion keywords gained try/catch/finally/throw/async/await.
+ - Not done: hover still uses name-only findSymbols (could use definitionAt); member lookup across files ignores the receiver's type.
+
+== UPDATE v7: AUTO-IMPORT ==
+ - Typing `Console.` (alias not imported) offers that library module's members; accepting adds `module Console = import "standard/1/Console.os";`
+   (additionalTextEdits). Bare `Console` completion also offered as "auto-import". Candidates = root `public module X = import ".."` lines of --doc-list.
+ - Skipped when: alias/path already imported or declared in the file, its includes, or its entry file; file is an include fragment (edits would belong in the entry file); omniscript.autoImport=false.
+ - Insert line: after the last top-level import/include, else after leading comments. Setting autoImport (default true) must be added to package.json contributes.configuration.
+ - stdlib.js: index.modules (alias->{alias,path,summary}), importCandidates(index, {aliases,paths}). server.js: knownImports, importInsertLine, importEdit.
+ - Untested in VS Code. Idea: quick-fix for fragments/unresolved `X could not be resolved` errors.
+ - v7b: onCodeAction quick-fix "Import X (path)" on an unresolved library module name (diagnostic range or cursor word). For a fragment the edit
+   goes into the ENTRY file, before its first include/import ('first' mode); otherwise after the last import. package.json now has omniscript.autoImport.
+ - v7c: autoImportOnType (setting, default true): typing `(` after `Alias.member` with Alias an unimported library module applies the import via workspace/applyEdit (versioned). Not for fragments/locals;
+
+== UPDATE v8: RUN/BUILD COMMANDS + LINT FIX ==
+ - ENGINE RULE (Engine.cpp parseArguments): options must come BEFORE the .os file; everything after the file goes to the script.
+   BUG FIXED in server.js runEngine: it used [file, '--dry', '-o', ..] (so --dry never reached the engine and lint would have RUN the program via JIT).
+   Now ['-o', tmp, ...extraArgs, '--dry', file]. --dry is last because `--target X` sets mode AOT and later --execute/--make/--dry override it.
+ - Modes: --execute = JIT (default), --make = AOT, --dry, --debug/-d (debug logging), --run (uefi only, boots QEMU), --qemu/--ovmf/--toolchain <v>, --watch.
+   --target uefi => AOT + efi_main + -O 0 + default output <src>/esp/EFI/BOOT/BOOTX64.EFI.
+ - client/run.js + client/main.js (package.json main = ./client/main.js; main.js calls extension.js then run.js). Commands omniscript.run/runDebug/build/buildDebug/dry/uefi/uefiBuild/watch/stop/pick
+   run as VS Code tasks (type 'omniscript'); editor-title buttons, status bar "OmniScript" quick pick, keys ctrl+alt+r/d/b/x.
+   Fragments run through their entry file (same detection as lint). `Run` on a file whose entry has `// @lint-args --target uefi` becomes UEFI build+boot.
+   Settings: runArgs, toolchain, qemuPath, ovmfPath (+ existing enginePath, engineRoot, autoEntry). package.json version 0.3.0.
+ - Import edit now adds a blank line between the new import and a following non-import statement.
+ - No --debug-info/-g flag exists in Engine.cpp (aot.generateDebugInfo is never set by a CLI option): "debug build" = --debug (engine debug logging) for now.
+
+== UPDATE v9: DEBUG RUNS ==
+ - --debug commands (runDebug/buildDebug) need the DEBUG engine build (only it writes debug logs): omniscript.debugEnginePath, else the Debug-* sibling of enginePath
+   (user: C:\dev\omniscript\omniscript\bin\Release-windows-x86_64\Osengine.exe), else bin/Debug-*/ above the workspace. Not found -> prompt: select exe / run with release (terminal, no --debug) / cancel.
+ - Debug runs are spawned by the extension, stdout+stderr go to <debugLogDir or tmp/omniscript-debug>/<entry>.debug.log (overwritten each run); Output channel shows only line/size counts and the last 25 lines;
+   notification offers Open debug log / Open errors. Progress notification is cancellable. stdin is NOT connected in this mode.
+ - Errors log: debug runs pass --error-log <dir>/<entry>.errors.log and DELETE it before each run, so a clean run leaves none (policy: clear at start, not after, so a failed run's log survives).
+   Unverified: whether the engine appends or truncates --error-log, and where plain (non-debug) runs should log errors.
+ - settings added: debugEnginePath, debugLogDir. User settings seen: enginePath, engineRoot (C:\dev\omniscript\omniscript).
+
+== UPDATE v10: LOGS (supersedes the v9 log notes) ==
+ - Console.cpp facts: errors are appended to ./omniscript_errors.log (cwd) by writeToLogFile (errors only, not warnings). OMNISCRIPT_NO_ERROR_LOG=1 disables it.
+   `--error-log <file>` is parsed in Engine.cpp but NEVER USED (Console hardcodes the name): the v9 code passing it was useless and is removed.
+ - Engine patch (optional, needs rebuild): engine/Console.cpp honours OMNISCRIPT_ERROR_LOG=<path>. Extension already sets it for every run (ignored by an unpatched engine).
+ - server.js lint now sets OMNISCRIPT_NO_ERROR_LOG=1 (before: every save with errors appended to omniscript_errors.log in engineRoot).
+ - Logs: <engineRoot>/.omniscript/logs (or omniscript.debugLogDir). Never deleted/overwritten: <entry>.<yyyymmdd-hhmmss>.debug.log and .errors.log per run
+   (error file only exists if the run reported errors). Folder holds a .gitignore with `*`. Command omniscript.openLogs reveals it.
+ - Before each run the extension deletes the stale ./omniscript_errors.log in the engine root, so a file there belongs to the latest run (stops mattering once the patched engine is used).
+ - Debug engine requirement unchanged (v9).
+
+== UPDATE v11: ROADMAP / DESIGN DECISIONS (discussed, NOT implemented) ==
+Output files this session (all under extension root unless noted): syntaxes/omniscript.tmLanguage.json, server/{server,analysis,stdlib}.js, client/{run,main}.js,
+ package.json (main=./client/main.js, v0.3.0), engine/Console.cpp (optional patch), CONTEXT.txt. client/extension.js is unchanged and not seen this session.
+
+1 ENGINE AUTO-DETECT (planned): order = setting omniscript.enginePath -> env OMNISCRIPT_HOME / OMNISCRIPT_TOOLCHAIN (engine already reads OMNISCRIPT_TOOLCHAIN)
+   -> repo walk-up bin/Release-*/ -> standard install dirs and an engine/ folder inside the extension -> PATH. Validate each candidate with `--version`,
+   show "Osengine <ver> Release|Debug" in the status bar, and if none found show ONE notification with "Select Osengine.exe...". Same search for the Debug engine.
+   Currently: server.js resolveEngine + client/run.js resolveEngine/resolveDebugEngine duplicate this logic (merge into one shared module when doing it).
+
+2 DEBUGGER (planned, decision): keep it in the same install, write as little debugger as possible.
+   Phase 1 (recommended): engine emits real debug info for AOT (new -g flag; Config has aot.generateDebugInfo but NO CLI option sets it; DWARF / PDB + lld-link /DEBUG,
+   LLVM DI from FileSpan source spans) and the extension registers debug type `omniscript` that builds with -g and launches under lldb-dap (ships with LLVM) or the C++ Windows debugger.
+   Phase 2 (optional, big): Osengine --dap for stepping JIT code.
+   NAMING: today `--debug` = engine LOGGING and only the Debug build writes it (DEBUG_* macros compile out of Release). Plan: `-g` = symbols, rename logging to `--trace`
+   with a runtime switch so Release can log too (then the Debug-engine requirement in run.js goes away). Needs FileSpan.h + codegen sources to implement -g.
+
+3 TARGETS (planned): fill a "Build for target..." quick pick from `Osengine --list-targets`, remember last choice per workspace; setting omniscript.targets presets
+   [{name, args}] exposed as tasks (type 'omniscript'); only `--target uefi` supports --run (QEMU), the host target runs, others build only; hide targets the host cannot build
+   (e.g. iOS on Windows); prompt for --toolchain where needed (Android NDK, lld-link).
+
+4 LANGUAGE SERVER BACKLOG (value/effort): hover + signature help via scope-aware definitionAt (hover still name-only) H/S; find references + rename H/M;
+   member lookup across files using receiver type H/S; engine --diag-json (Console.cpp now seen: ~20 lines, JSON per diagnostic with multi-span) M/S; semantic tokens to replace regex
+   colouring misfires (cond ? a : B) M/M; run code lens above main/efi_main M/S; workspace symbols across included files M/S; formatter (best as `Osengine --format`) H/L.
+   Suggested order: auto-detect + --version check -> -g + lldb-dap launch -> targets picker -> --diag-json + hover.
+
+5 OTHER OPEN ITEMS: nothing here has been run in VS Code (all tests were node/fake-LSP); verify: grammar on Algo.os, ctrl+click, auto-import on `(`, quick-fix in fragments, run commands,
+   debug log folder. omniscript.autoImport / autoImportOnType settings exist. Themes in themes/ may reference old scope names (string.regexp.* -> string.quoted.*.raw, meta.brace.*).
+   Not yet done: language-configuration `surroundingPairs` still has <>; `(?<=:)s*` typo possibility from the original grammar was removed by the rewrite.
+
+== UPDATE v12: LANGUAGE SERVER (hover / signature help / references / rename / highlight) ==
+Changed files: server/analysis.js, server/server.js, package.json (v0.4.0, description only). stdlib.js unchanged. Tested with a node LSP harness
+ (real server.js over stdio, two-file include workspace); NOT yet run in VS Code.
+ - analysis.js: definitionAt split into resolveToken(a, idx, offset) + wrapper. New exports: resolveToken, refsInText, declSignature, splitSignature, callAt, constructorsOf.
+   refsInText(text, name, own, others): own = decls in this file (identity match), others = decls in other files (global: any unshadowed plain use;
+   member: `.name` whose receiver is unknown here or has the same container; locals/params never leave their file).
+   declSignature = one-line declaration text (functions up to `{`/`;`, params as "(parameter) x: T", fields, types).
+   splitSignature = label + [start,end] parameter offsets. callAt = enclosing call {name, nameStart, active, qualifier}; skips declarations and keywords.
+ - BUG FIXED: TYPE_KW / DECL_KINDS / KEYWORD_HELP were plain objects, so a token named `constructor` matched Object.prototype.constructor: constructors were never
+   registered as methods and hover on `constructor` returned garbage. Now null-prototype objects. Beware the same trap for any new keyword map.
+ - server.js: declsFor(docPath, text, res) = shared lookup (externals -> this file -> include graph of file+entry); onDefinition now uses it.
+   Hover is scope-aware (declSignature + /// docs + file name when from another file), fallbacks: name-only symbols -> stdlib index -> keyword help.
+   onSignatureHelp: functions/methods, struct constructors, stdlib index fallback; active parameter from top-level commas.
+   onReferences / onDocumentHighlight / onPrepareRename / onRenameRequest. Search set = visibleFiles(doc) + files of the targets.
+   Rename refused for: unresolved/imported-only symbols, targets outside the workspace or under standard/ std/, invalid identifiers (ResponseError).
+ - Known limits: member lookup with an unknown receiver type matches every member of that name in the same file (can over-match on rename);
+   references do not see files that merely include the current one unless they are reachable via the entry file; no conflict detection on rename.
+ - Still open from v11 backlog: engine --diag-json, semantic tokens, run code lens, workspace symbols, formatter. Next likely: verify all of this in VS Code.
+
+== UPDATE v13: MEMBERS ACROSS FILES, WORKSPACE SYMBOLS, SEMANTIC TOKENS, RUN LENSES ==
+Changed: server/analysis.js, server/server.js, client/run.js, package.json (v0.5.0). Grammar, themes, main.js, stdlib.js unchanged. Tested with the node LSP harness (3-file workspace), NOT in VS Code.
+ - Receiver types: resolveToken now returns res.types (type names of the receiver chain). When the type is known but declared in another file there is NO blind
+   "any member with that name" fallback any more (that over-matched rename). declsFor scans the include graph for members whose container is in res.types, and only
+   if nothing matches falls back to any member of that name. crossMatch (references/rename) rejects members whose container is not in res.types.
+ - Member completion from source: analysis.memberContextAt(text, offset) + membersOfTypes; server walks this file, included files and `extends` bases across files
+   (`v.` -> fields + methods, `this.` too). Works without the engine (not behind the stdIndex guard). Constructors are not listed. Stdlib `Alias.` completion unchanged.
+ - Workspace symbols (Ctrl+T): walks workspaceRoot for *.os (skips node_modules .git .vscode .omniscript bin obj out dist build; depth 10, 3000 files, cached 20 s),
+   lists global + member decls (functions, structs, methods, fields, enum members...), capped at 300.
+ - Semantic tokens (setting omniscript.semanticTokens, default true): identifiers coloured by what they resolve to (namespace/type/class/enum/interface/struct/typeParameter/
+   parameter/variable/property/enumMember/function/method; modifiers declaration, readonly). Globals from visible files are looked up too. Unresolved idents and members
+   of types declared in other files get no semantic token (the TextMate grammar colours them). package.json sets "[omniscript]": editor.semanticHighlighting.enabled=true,
+   because the custom OmniScript themes would otherwise leave semantic highlighting off. Fixes `cond ? a : B` only when B resolves to a variable.
+ - Rename conflicts: renameClashes refuses a new name that already exists in the same scope class (global/global, member/member of same container, overlapping locals).
+ - Run code lens (setting omniscript.codeLens, default true): above `function main(` = Run / Run with --debug / Check (--dry); above `efi_main` = Build UEFI and boot / Build UEFI only.
+   Internal command omniscript.lensRun(uri, modeKey) opens the file and calls runMode.
+ - Still open: engine --diag-json, formatter (`Osengine --format`, needs Lexer/Parser/AST sources, deferred by user), semantic tokens for cross-file members, in-file
+   rename of shadowing/capture cases, references from files that only include the current file.
+
+== UPDATE v13: FORMATTER ==
+Changed: server/server.js, package.json. Engine side (C++): Formatter.cpp/.h, Parser.cpp/.h, ParseStatements.cpp, ParseBlock.cpp.
+ - server.js: documentFormattingProvider. runFormatter(text) spawns `Osengine --format - --generics <omniscript.formatGenerics> [--no-parser]` (stdin -> stdout, cwd engineRoot),
+   returns one full-document TextEdit; keeps the document's EOL; no edit on failure/empty output (warning shown). No range formatting.
+ - Settings: omniscript.formatGenerics (keep|leading|trailing), omniscript.formatUseParser (default true).
+ - Engine: Formatter is still token-based (comments kept verbatim, never moves a line break by itself). With useParser it also runs the real parser silently
+   (Parser.cpp parseStatementRanges: cout/cerr nulled, OMNISCRIPT_NO_ERROR_LOG, throw-on-fatal, setFormatMode so block-level `include` is not read) and joins line breaks
+   that sit inside ONE statement (ParseStatements.cpp records first/last token of every statement). Never joins: after , ( [ { } ;, before ) ] }, across blank lines, inside
+   `{ }` bodies (struct/enum/class members), a wrap after an operator or before `&&`/`.` unless the statement is already garbled, a `{` on its own line likewise.
+   Any parse error => nothing is joined (layout-only). CLI: --format <files|dirs|-> [--check] [--write] [--no-parser] [--generics ..]; --format-all <root.os>.
+ - Needs an Osengine rebuilt with these files. NOT yet built or run against the real engine (tested only with a stubbed parser).
+ - Semicolons: `--semicolons keep|add` / omniscript.formatSemicolons (default keep). `add` appends a missing `;` only to "simple" statements (parseStatement flags them by start token:
+   let/const/assign/volatile/delete/return/break/continue/import/include/module + expression statements, minus do/switch/defer/arena/naked/interrupt/packed), only if the statement's last token is
+   not `}` `;` `{` `,` `(` `[` `:`, it ends its line, and the next token is not else/catch/finally/while. `remove` is deliberately NOT implemented (a line starting with ( [ + - * & can continue
+   the previous statement); the enum value is left commented in Formatter.h. Needs a clean parse.
+
+== UPDATE v14: TRY/CATCH, MATCH, CLOSURES IN THE LANGUAGE SERVER ==
+Changed: server/analysis.js, server/server.js, syntaxes/omniscript.tmLanguage.json. Tested with a node script on analysis.js only; NOT in VS Code.
+ - Lexer: `...` and `..<` are single tokens (before: three `.` tokens, so `0...N` resolved N as a member).
+ - Local diagnostics: closure warning REMOVED. New: `catch (e)` without a type, `catch` not after `}`, clause after `catch { }`, `try` without catch/finally (warning),
+   `match` as an expression (after = ( , [ ? return), no arms, arm after `_`, `_` mixed with other patterns.
+ - analyze(): catch variable declared as a parameter with catchParam=true (scope = catch block; repeated `e` in sibling clauses is fine).
+   Lambdas `function|fn (params) [=> R] { }` declare their params; a function TYPE (`fn(int) => int`, no body) is not a lambda. a.lambdas = [{kwIdx, params, ret, captures, kind}].
+   kind = 'closure' if the body uses locals/params declared outside it (or `this`), else 'fn'. `let f = <lambda>` gets d.lambda, typeName fn|closure (inferredCallable), d.annotText for `let f: T =`.
+ - New exports: callableSignature(text, d) (lambda / `fn(..)` / `closure(..)` values -> label for signature help), capturedBy, lambdaTypeText. definitionAt result has .capturedBy.
+ - server.js: hover notes (captures / inferred / captured by value), signature help through callable values, keyword help for try/catch/finally/throw/match/closure; keywords match, closure. callAt ignores match/try/throw/closure.
+   The built-in SNIPPETS array and its completion push were REMOVED from server.js (snippets now come only from snippets/omniscript.code-snippets).
+ - Grammar: `match` is keyword.control.match only when `match (...)` is followed by `{` or end of line.
+ - Creation rule (user): a lambda becomes a closure by inference when it captures; `closure(T) => R` is type-only (V2, not implemented). Short lambda forms `(x: int) => ...` come later; not supported by the server.
+ - Not done: match identifier/enum patterns are not checked; closure escape / fn-vs-closure assignment errors (engine's job); semantic tokens unchanged.
+
+== UPDATE v15: SNIPPETS REWRITE ==
+Changed: snippets/omniscript.code-snippets (full rewrite, 113 snippets, unique prefixes, generated and validated as JSON; not yet tried in VS Code), server/server.js (built-in snippets removed, see v14).
+ - Removed JS carry-overs: console.*, setTimeout/setInterval, forEach =>, .length loops, for-in over objects, `catch (e)`, namespace, `null` pointers (now nullptr),
+   string/utf8/utf16/utf32 vars (guide: avoid; use char* and Str.String), per-type int/float snippets (now `lett` with a type dropdown), the `(` and `) =>` method prefixes,
+   and guessed interface/mixin/get/set/prop/new heap snippets (guide does not confirm them; re-add only on request).
+ - Added: try/trycatch, trycatchall, tryfinally, catch, catchall, throw; match, matchrange, arm; lambda, closurevar, closureparam, fnptr, fnptrvar; forin/forrange (a...b), forex (a..<b);
+   struct/structctor/packed/union/generic struct, class, ~destructor, `can` operator overloads, enum/enum class/enumv; defer, arena, arenanew, new/new[] with delete, malloc;
+   Console.println/print/warn/error/info/readline, tmpl (backtick interpolation), strvar (Str.String); extern forms, intrinsic, naked, interrupt, asm, efi_main, volatile intrinsics,
+   HTTP handler, thread entry, include/import forms, module aliases, `// @entry` and `// @lint-args` directives, region markers, deprecated attribute.
+ - Replace the old snippets file in place (same name and folder package.json already references); package.json itself is unchanged.
+
+== UPDATE v16: GRAMMAR FIX (match arms) ==
+Changed: syntaxes/omniscript.tmLanguage.json (return-type rule only). The rule began a type region after EVERY `=>`, so in a match arm `1 => Console.println("x")` the call was scoped as a type (green).
+ It now begins only when `=>` follows `)` (function/method/lambda/fn-type/closure-type return arrows): begin `(?<=\))\s*=>\s*`. Arms like `_ =>`, `4...9 =>`, `2, 3 =>` are plain arrows.
+ Known limit: a match pattern that itself ends in `)` would still start a type region. Not tested in VS Code.
+
+== UPDATE v17: --debug LOGS ARE WRITTEN BY THE ENGINE ==
+Changed: engine/Engine.cpp, engine/Console.cpp, engine/Console.h (C++, CRLF) and run.js (extension). Console.cpp compiled and tested with a stub FileSpan.h (200 debug lines -> file, none on the terminal,
+ no colour codes, errors log beside it, flushed before the exit an error causes). Engine.cpp and run.js were NOT compiled/run against the real project: build the Debug engine and try.
+ - Engine: --debug opens <folder>/<entry>.<yyyymmdd-hhmmss>.debug.log right after argument parsing (before target detection logs), prints `[debug] log: <absolute path>` (stderr with --diag-json),
+   and `[debug] log: <path> (N lines)` again at exit (std::atexit). Folder: --log-dir > env OMNISCRIPT_LOG_DIR > <cwd>/.omniscript/logs; a .gitignore with `*` is written in .omniscript (default) or the chosen folder.
+   New options: --log-dir <dir>, --log-file <path> (exact file, no .gitignore), --debug-console (old behaviour, debug lines on the terminal). Listed in --help.
+   Errors (Console::writeToLogFile) go to the sibling <entry>.<stamp>.errors.log; env OMNISCRIPT_ERROR_LOG still wins. Release build (no DEBUG): prints "[debug] this engine build has no debug logging" and writes no file.
+   Console: openDebugLog/closeDebugLog/debugLogPath/setErrorLogPath; file is binary '\n' lines, 1 MB buffer, flush every 64 lines and on every error (a hard crash can lose up to 63 lines). --watch: one log per engine process.
+ - run.js: prepareLogs/runToFile/debugProc removed. Debug modes run as a normal terminal task (script output and stdin work again); a custom omniscript.debugLogDir is passed as --log-dir.
+   Non-debug runs still get OMNISCRIPT_ERROR_LOG pointing at a per-run errors file via errorLogFor(). openLogs uses logDirFor(). `channel` kept (debug.js uses it).
+   The "Open debug log / Open errors" notification and the "last lines" tail are gone (the terminal shows the log path instead).
+ - Not changed: --log-asm / --log-final-code outputs.
+
+== UPDATE v18: MATCH AS AN EXPRESSION ==
+The engine accepts `let m = match (v) { 1 => 10, 2 => 20, _ => 0 };` (probe closures/v3a04.os). The v14 diagnostic "`match` is a statement here, not an expression" was WRONG and is removed (analysis.js).
+ Still checked: no arms, arm after `_`, `_` mixed with other patterns. server.js keyword help now says statement or expression. Snippets: new `matchexpr`. Grammar unchanged (it already colours `match (...) {`).
+
+== UPDATE v19: GUIDE SYNTAX CATCH-UP (classes, for-in, short lambdas, match expression) ==
+Changed: server/analysis.js, server/server.js, server/stdlib.js. Tested with a node script on analysis.js plus a stdio LSP smoke test (hover, member completion, semantic tokens) with stubbed
+ diagjson/shared/engine; NOT in VS Code. NOTE: server.js requires ./diagjson and ../shared/engine (not seen this session; the v13-v18 notes do not mention them).
+ - Classes (guide section 7): `class D : B` and `class Child<T> : Parent<T>` set decl.base (so member lookup, go-to-definition and `d.` completion walk the chain); `extends` still works.
+   `abstract class X` / `final class X`: declaration (hover, /// docs) starts at the modifier. 'abstract' added to MODS.
+ - Methods WITHOUT the `function` keyword (`show() => void { }`, `public static make() => int`, `pick<F>(v: T, x: F) => F`, bodyless `abstract side() => int;`) are now declared as methods.
+   Before, they were not indexed and their parameters were mis-read as fields. declStart now starts at the first modifier, so hover shows `public override area() => int`; decl.mods lists them.
+ - `for (i in a...b)` / `for (x in collection)`: `i` is declared as a variable scoped to the loop (hover: `(loop variable) i in 0...3`). Collection for-in is supported by the engine (P24), so no diagnostic.
+ - Short lambdas: block form `(x: int) => int { ... }` (after = ( , return) and expression form `(x: int) => x + 1` (only after `=`). Params declared, captures computed, fn vs closure as for `function(...)`.
+   Not a lambda: calls `f(x) =>`, match arms `(1) => ...`, `(1 + 2) * 3`. a.lambdas entries got `bi` (first body token) and `short`.
+ - New local diagnostics: `struct D : Base` (error, only class inherits); match EXPRESSION without `_` arm; match expression value that is a literal or a call ("store the value first").
+   Statement-form match is unchanged.
+ - Hover/help text: closures capture BY REFERENCE (was "by value"), cannot escape; catch/try/throw help now says exact type or base class; new keyword help for abstract virtual override final static protected class in.
+   Completion keywords: abstract virtual override final static in.
+ - stdlib.js: doc-list items `abstract class X` / `final class X` parse as classes.
+ - Open: tmLanguage grammar not updated (abstract virtual override final static in as keywords); `->` is still accepted although guide section 5 says there is no `->` (conflicts with the earlier decision, left as is);
+   no check for closure-typed struct field / global / return, abstract instantiation, override matching (engine reports those); duplicate `let` in one scope not checked locally.
+
+== UPDATE v20: SAFETY (PROVISIONAL, design NOT committed; see OMNISCRIPT_SAFETY_CONTEXT_DUMP v5.3/5.4) ==
+Changed: server/analysis.js, server/server.js, syntaxes/omniscript.tmLanguage.json. Same test level as v19 (node script + stdio smoke test, not VS Code).
+ - `safe` soft keyword (syntax is the dump's hypothetical one): `safe;` (rest of enclosing block/file), `safe { }`, `safe function|fn|class|struct ... { }`. analysis.safeRegions(text) -> [{start,end}].
+   `safe` as an ordinary name (`let safe = 1;`) is ignored. Grammar: storage.modifier.safe.omniscript. Keyword completion + hover help for `safe`.
+ - analysis.safetyDiagnostics(text), called from localDiagnostics. Inside safe regions (errors): asm, volatile, packed, interrupt, naked; raw malloc/calloc/realloc/free calls;
+   cast to a pointer type (`as T*`, a `*` followed by ident/number/`(` counts as multiplication); pointer arithmetic on names declared `: T*` or `= &x` (token based, ignores shadowing, so it can over-flag).
+   Everywhere (warning, error inside safe): division/modulo by a literal 0; constant index outside a fixed array declared `let a: T[N]` / `[N]T` (negative included). Parameters and fields are not checked.
+ - server.js: engine warnings matching "does not fit" / "Implicit narrowing" / "Constant expression evaluates" become ERRORS when inside a safe region (the dump's "narrowing = error in safe").
+ - Not done (needs decisions): exhaustive enum match, bounds/null/overflow runtime checks (engine side), slice type, arena-scoped pointer typing, Sendable/traits, escape checks (return &local),
+   backtick-buffer warning, shift-count / INT_MIN/-1 constant checks (type-dependent), snippets for safe (snippets file not seen), a `safe` keyword in the engine itself (until the engine parses `safe`, engine lint on save will report it).
+
+ - v20b: safe regions now follow OMNISCRIPT_SAFETY_GUIDE 3.1 exactly (`safe;`, `safe { }`, `safe function|fn`; the class/struct forms were dropped). New safe-only check: a `match` over an enum with only
+   qualified arms (`Color.Red =>`) must name every member or have `_` (members come from enums declared in the same file). `arena a { }` declares `a` as `Arena*` (hover: `arena a: Arena*`).
+   Syntax guide updated: exit codes (S01), array/Str.String/optional facts, destructor scopes (S05e), section 17 (editor tooling). No engine/grammar change.
+
+== UPDATE v21: `can as`, `can implicit as` AND INTERFACES IN THE EDITOR (navigation only) ==
+Changed: server/analysis.js, server/server.js, syntaxes/omniscript.tmLanguage.json, snippets/omniscript.code-snippets. stdlib.js unchanged. Tested with a node script on analysis.js, a stdio LSP harness
+ (hover, definition, implementation, references, prepareRename, completion, semantic tokens, workspace symbols) and vscode-textmate; NOT in VS Code.
+RULE (user, 2026-12-09): anything that needs the compiler is left to the compiler. The editor adds NO diagnostics for these features (no conformance check, no duplicate-hook check,
+ no conversion type check, no "needs implicit" hint). It only parses, indexes, navigates, completes, colours and documents.
+ - Hooks: `can as T { }`, `can as T () => T { }`, `can implicit as T { }` inside a struct/class, and free-form `Type can [implicit] as T { }` (also `Mod.Type can ...`). Each is a method decl
+   (name 'as', d.hook 'as'|'implicit-as', d.hookTarget = T without spaces, d.displayName 'operator [implicit ]as T', member of the type). Parameters of the full form are declared.
+   `x as T` resolves (resolveToken) to the hooks of x's type and its bases with the same target: hover, go to definition, references. Casts with no hook (plain casts) stay unresolved.
+   Rename of a hook is refused. Semantic tokens leave `as` a keyword. Workspace symbols show the displayName. Hooks are not offered after a `.`.
+ - Interfaces: `interface I { sig; }` is a soft keyword (a decl only when followed by `Name {` or `Name<`; `let interface = 1` is still a variable). Interface methods carry d.ifaceMember.
+   Promises: `class C : Base can A, B { }`, `struct S can I { }` (d.implements) and free-form `C can I, J;` -> a.promises = [{type, typeStart, typeEnd, free, ifaces:[{name,start,end}]}].
+   The names after `can` are ordinary tokens, so go to definition / hover / references / semantic tokens work on them.
+ - New: textDocument/implementation (Ctrl+F12): interface -> types that promise it; interface method -> methods implementing it (bases of implementers count). Scans visible files and the workspace.
+   Hover on an implementing method adds "implements `I.m`". References and rename treat an interface method and its implementations as ONE symbol (linkedMethodTargets, workspace-wide, capped 400 files).
+ - Completion: after `can` offers `as`, `implicit` and the interface names visible from the file; after `can implicit` offers `as`. Keywords gained `implicit`, `interface`. Keyword help for can/as/implicit/interface.
+ - Grammar: `can` (keyword.control.can) before `as`, `implicit` (storage.modifier.implicit), and a meta.can-clause for `can A, B` (names scoped entity.name.type.interface); also inside type annotations (`class C : Base can A`).
+ - Snippets: interface, structcan, classcan, classbase, promise, canas, canasfull, canimplicit, canasfree; the Class description no longer says inheritance is not built.
+ - Known limits: a promise whose type is declared in a file the current file cannot see is only found by the workspace scan; references from files that merely call through `I*` and are not visible/scanned are missed;
+   `x as T` only resolves when x is a name/member chain (not `(a + b) as T`, not a literal); generic interfaces/hooks on generic types are not specially handled (v1 has none).
+ - Old local diagnostics left as they were (struct with a base, safe-region checks incl. pointer cast, match checks): they predate this rule; say if the compiler should own them too.
+
+== UPDATE v22: QUICK FIXES (lightbulb) FOR THE EDITOR'S OWN DIAGNOSTICS ==
+Files changed: server/analysis.js, server/server.js. Tested with the node LSP harness (textDocument/codeAction); not run by me inside VS Code.
+ - Local diagnostics now carry a `code` plus data (analysis.js `err`/`add` take an `extra` object). runLocal passes `code` through. At code-action time fixActions recomputes localDiagnostics(text) and matches by code + start offset, so nothing depends on diagnostic `data` round-tripping.
+ - Fixes: struct-base -> change `struct` to `class`; catch-type -> add `: char*` (or `e: char*` for an empty `catch ()`); try-no-catch -> add `catch (e: char*) { }` or `catch { }`;
+   match-default -> add `_ => 0`; match-exhaustive (safe code) -> add every missing `Enum.Member => <body>` arm, or a `_` arm (body `{ }` for statements, `0` for match expressions).
+ - "Implement <I> members in <T>": offered with the cursor on a `can I` clause (in-type or free-form `T can I;`). Adds a stub (`sig { // TODO: implement }`) for every interface method the type and its bases do not already have, matched BY NAME (overloads not distinguished), inserted before the type's closing `}` (in the type's own file). Indent: tab if the file uses tabs, else two spaces.
+ - The compiler still owns conformance: the stubs only save typing, the editor does not report missing members.
+ - The import quick-fix is unchanged (importActions); both run from one onCodeAction, and a failure in one never hides the other.
+ - Placeholders: `char*` for the catch type and `0` for match values are guesses; the compiler flags a mismatch.

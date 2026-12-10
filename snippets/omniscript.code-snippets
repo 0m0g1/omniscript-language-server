@@ -1,49 +1,430 @@
 {
-    "Namespace Declaration": {
-        "prefix": "namespace",
-        "isFileTemplate": true,
+    "Include": {
+        "prefix": "include",
         "body": [
-            "namespace ${1:name} {",
-            "${0}",
+            "include \"${1:standard/1/Serial.os}\";"
+        ],
+        "description": "Textual paste of another file (no dedup, order matters)"
+    },
+    "Import as": {
+        "prefix": "importas",
+        "body": [
+            "import \"${1:standard/1/Console.os}\" as ${2:Console};"
+        ],
+        "description": "Namespaced import (';' required)"
+    },
+    "Import names": {
+        "prefix": "importfrom",
+        "body": [
+            "import { ${2:name} } from \"${1:standard/1/Console.os}\";"
+        ],
+        "description": "Import named symbols"
+    },
+    "Import all": {
+        "prefix": "importall",
+        "body": [
+            "import * from \"${1:path.os}\";"
+        ],
+        "description": "Flatten a file's names into this scope"
+    },
+    "Module alias": {
+        "prefix": [
+            "modimport",
+            "module alias"
+        ],
+        "body": [
+            "module ${1:Console} = import \"standard/1/${2:Console}.os\";"
+        ],
+        "description": "Module alias for an import"
+    },
+    "Public module alias": {
+        "prefix": "public module",
+        "body": [
+            "public module ${1:Name} = import \"${2:path.os}\";"
+        ],
+        "description": "Import a module and re-export it"
+    },
+    "Private module alias": {
+        "prefix": "private module",
+        "body": [
+            "private module ${1:Name} = import \"${2:path.os}\";"
+        ],
+        "description": "Import a module, hidden from importers"
+    },
+    "Module block": {
+        "prefix": "moduleblock",
+        "body": [
+            "module ${1:Name} {",
+            "\t$0",
             "}"
         ],
-        "description": "Create a namespace"
+        "description": "Module block (must be last in the file)"
     },
-    "Module Declaration": {
-        "prefix": "module",
-        "isFileTemplate": true,
+    "Doc comment": {
+        "prefix": "///",
         "body": [
-            "module ${1:name} {",
-            "${0}",
-            "}"
+            "/// ${0:Summary}"
         ],
-        "description": "Create module"
+        "description": "Doc comment shown by hover and --doc tools"
     },
-    "Deprecated": {
+    "Entry directive": {
+        "prefix": "@entry",
+        "body": [
+            "// @entry ${1:main.os}"
+        ],
+        "description": "Lint this include fragment through its entry file"
+    },
+    "Lint args directive": {
+        "prefix": "@lint-args",
+        "body": [
+            "// @lint-args ${1:--target uefi}"
+        ],
+        "description": "Extra engine args when this file is the lint target (first 40 lines)"
+    },
+    "Region Start": {
+        "prefix": "#region",
+        "body": [
+            "//#region $0"
+        ],
+        "description": "Folding region start"
+    },
+    "Region End": {
+        "prefix": "#endregion",
+        "body": [
+            "//#endregion"
+        ],
+        "description": "Folding region end"
+    },
+    "Deprecated attribute": {
         "prefix": "deprecated",
         "body": [
             "[[deprecated(\"${1:message}\")]]"
         ],
-        "description": "Mark a function, variable, or class as deprecated"
+        "description": "Mark a declaration as deprecated"
     },
-    "Inline Deprecated Attribute": {
+    "Let (inferred)": {
+        "prefix": "let",
+        "body": [
+            "let ${1:name} = ${2:value};"
+        ],
+        "description": "Variable with an inferred type"
+    },
+    "Let (typed)": {
+        "prefix": "lett",
+        "body": [
+            "let ${1:name}: ${2|int,uint,i8,i16,i32,i64,u8,u16,u32,u64,usize,f32,f64,bool,char,char*|} = ${3:0};"
+        ],
+        "description": "Variable with an explicit type"
+    },
+    "Const": {
+        "prefix": "const",
+        "body": [
+            "const ${1:NAME}: ${2:int} = ${3:0};"
+        ],
+        "description": "Constant"
+    },
+    "Let uninitialised": {
+        "prefix": "letu",
+        "body": [
+            "let ${1:name}: ${2:int};"
+        ],
+        "description": "Zero-initialised variable (struct defaults apply)"
+    },
+    "Type alias": {
+        "prefix": "type",
+        "body": [
+            "type ${1:Alias} = ${2:int};"
+        ],
+        "description": "Type alias"
+    },
+    "Pointer": {
+        "prefix": "ptr",
+        "body": [
+            "let ${1:p}: ${2:int}* = ${3:nullptr};"
+        ],
+        "description": "Pointer (use nullptr, not null)"
+    },
+    "Pointer to pointer": {
+        "prefix": "pptr",
+        "body": [
+            "let ${1:pp}: ${2:char}** = ${3:nullptr};"
+        ],
+        "description": "Pointer to pointer"
+    },
+    "Reference": {
+        "prefix": "ref",
+        "body": [
+            "let ${1:r}: ${2:int}& = ${3:target};"
+        ],
+        "description": "Reference"
+    },
+    "Optional": {
+        "prefix": "opt",
+        "body": [
+            "let ${1:v}: ${2:int}? = ${3:null};"
+        ],
+        "description": "Optional (null only for T?; has .value, .valueOr(d))"
+    },
+    "Fixed array": {
+        "prefix": "arr",
+        "body": [
+            "let ${1:a}: ${2:int}[${3:4}];"
+        ],
+        "description": "Fixed-size array (zero-initialised, N > 0)"
+    },
+    "Fixed array (prefix form)": {
+        "prefix": "arrp",
+        "body": [
+            "let ${1:a}: [${2:4}]${3:int};"
+        ],
+        "description": "Fixed-size array, prefix form"
+    },
+    "Array of pointers": {
+        "prefix": "arrptr",
+        "body": [
+            "let ${1:a}: ${2:char}*[${3:4}];"
+        ],
+        "description": "Array of N pointers"
+    },
+    "Cast": {
+        "prefix": "as",
+        "body": [
+            "${1:x} as ${2:i64}"
+        ],
+        "description": "Cast"
+    },
+    "Sizeof": {
+        "prefix": "sizeof",
+        "body": [
+            "sizeof(${1:T})"
+        ],
+        "description": "Size of a type"
+    },
+    "Aligned local": {
+        "prefix": "align",
+        "body": [
+            "let ${1:buf}: u8[${2:64}] align(${3:64});"
+        ],
+        "description": "Aligned array"
+    },
+    "Volatile pointer": {
+        "prefix": "volatile",
+        "body": [
+            "let ${1:p}: volatile ${2:u32}* = ${3:nullptr};"
+        ],
+        "description": "Volatile pointer"
+    },
+    "String (char*)": {
+        "prefix": "cstr",
+        "body": [
+            "let ${1:text}: char* = \"${2:Hello}\";"
+        ],
+        "description": "C string. Use char*, not string"
+    },
+    "Raw string": {
+        "prefix": "rawstr",
+        "body": [
+            "r\"${1:C:\\path}\""
+        ],
+        "description": "Raw string literal"
+    },
+    "Template string": {
+        "prefix": "tmpl",
+        "body": [
+            "`${1:n} = \\${${2:n}}`"
+        ],
+        "description": "Backtick interpolation: `n = ${n}`"
+    },
+    "Str.String": {
+        "prefix": "strvar",
+        "body": [
+            "let ${1:s}: Str.String;",
+            "${1:s}.append(\"${2:text}\");",
+            "$0",
+            "${1:s}.free();"
+        ],
+        "description": "Dynamic string (needs module Str = import \"standard/1/String.os\")"
+    },
+    "Function": {
+        "prefix": "function",
+        "body": [
+            "function ${1:name}(${2:params}) => ${3:int} {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
+        ],
+        "description": "Function"
+    },
+    "Function (void)": {
+        "prefix": "functionv",
+        "body": [
+            "function ${1:name}(${2:params}) {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
+        ],
+        "description": "Function with no return value"
+    },
+    "Function prototype": {
+        "prefix": "proto",
+        "body": [
+            "function ${1:name}(${2:params}) => ${3:int};"
+        ],
+        "description": "Bodiless prototype (allows a forward call)"
+    },
+    "Main": {
+        "prefix": "main",
+        "body": [
+            "function main() => int {",
+            "\t$TM_SELECTED_TEXT$0",
+            "\treturn 0;",
+            "}"
+        ],
+        "description": "Entry point (int or void)"
+    },
+    "Main with args": {
+        "prefix": "mainargs",
+        "body": [
+            "function main(argc: int, argv: char**) => int {",
+            "\t$TM_SELECTED_TEXT$0",
+            "\treturn 0;",
+            "}"
+        ],
+        "description": "Entry point with argc/argv"
+    },
+    "Default argument": {
+        "prefix": "defarg",
+        "body": [
+            "${1:n}: ${2:int} = ${3:0}"
+        ],
+        "description": "Parameter with a default value"
+    },
+    "Generic function": {
+        "prefix": "generic",
+        "body": [
+            "function ${1:name}<${2:T}>(${3:v}: ${2:T}) => ${2:T} {",
+            "\treturn ${3:v};",
+            "}"
+        ],
+        "description": "Generic function (name<T>(...))"
+    },
+    "Constrained generic": {
+        "prefix": "constrained",
+        "body": [
+            "function ${1:add}<${2:T} extends ${3:i32} | ${4:i64} | ${5:f32}>(${6:a}: ${2:T}, ${7:b}: ${2:T}) => ${2:T} {",
+            "\treturn ${6:a} + ${7:b};",
+            "}"
+        ],
+        "description": "Generic with type constraints (one instance per type)"
+    },
+    "Lambda": {
         "prefix": [
-            "deprecated"
+            "lambda",
+            "fnlambda"
         ],
         "body": [
-            "deprecated${0}"
+            "let ${1:f} = function(${2:x}: ${3:int}) => ${4:int} {",
+            "\t$0",
+            "};"
         ],
-        "description": "Inline deprecation"
+        "description": "Lambda. Captures enclosing locals automatically (closure) or stays a plain fn"
     },
-    "Public Inline Module Nesting": {
-        "prefix": "public module",
-        "body": "public module ${1:name} = import \"${2:./module/path}\";",
-        "description": "Nest a module in another file and expose it"
+    "Closure parameter": {
+        "prefix": "closureparam",
+        "body": [
+            "${1:cb}: closure(${2:int}) => ${3:int}"
+        ],
+        "description": "Parameter of closure type (closure(T) => R)"
     },
-    "Private Inline Module Nesting": {
-        "prefix": "private module",
-        "body": "private module ${1:name} = import \"${2:./module/path}\";",
-        "description": "Nest a module in another file and hide it in the current module"
+    "Closure variable": {
+        "prefix": "closurevar",
+        "body": [
+            "let ${1:c}: closure(${2:int}) => ${3:int} = function(${4:x}: ${2:int}) => ${3:int} {",
+            "\t$0",
+            "};"
+        ],
+        "description": "Closure-typed variable"
+    },
+    "Function pointer type": {
+        "prefix": "fnptr",
+        "body": [
+            "${1:cb}: fn(${2:int}) => ${3:int}"
+        ],
+        "description": "Function pointer (single code address)"
+    },
+    "Function pointer variable": {
+        "prefix": "fnptrvar",
+        "body": [
+            "let ${1:f}: fn(${2:int}) => ${3:int} = ${4:target};"
+        ],
+        "description": "Function pointer variable"
+    },
+    "Extern C function": {
+        "prefix": "externc",
+        "body": [
+            "extern \"C\" fn ${1:printf}(${2:fmt}: char*, ...) => int;"
+        ],
+        "description": "C function (varargs only in extern \"C\")"
+    },
+    "Extern library function": {
+        "prefix": "externlib",
+        "body": [
+            "extern \"${1:libc.so}\" fn ${2:strlen}(${3:s}: char*) => ${4:u64};"
+        ],
+        "description": "Function from a shared library"
+    },
+    "Extern block": {
+        "prefix": "externblock",
+        "body": [
+            "extern \"${1:kernel32.dll}\" {",
+            "\tfn ${2:Sleep}(${3:ms}: u32) => void;",
+            "}"
+        ],
+        "description": "Several declarations from one library"
+    },
+    "Extern header import": {
+        "prefix": "externheader",
+        "body": [
+            "extern \"${1:windows.h}\", \"${2:user32.dll}\" { }"
+        ],
+        "description": "Read prototypes from a C header and link the library"
+    },
+    "Intrinsic": {
+        "prefix": "intrinsic",
+        "body": [
+            "intrinsic fn ${1:volatile_load_u32}(${2:p}: ${3:u32}*) => ${4:u32};"
+        ],
+        "description": "Declare a compiler intrinsic"
+    },
+    "Naked function": {
+        "prefix": "naked",
+        "body": [
+            "naked function ${1:entry}() {",
+            "\tasm(\"${2:hlt}\");",
+            "}"
+        ],
+        "description": "Function with no prologue/epilogue"
+    },
+    "Interrupt function": {
+        "prefix": "interrupt",
+        "body": [
+            "interrupt function ${1:isr}() {",
+            "\t$0",
+            "}"
+        ],
+        "description": "Interrupt handler"
+    },
+    "Inline asm": {
+        "prefix": "asm",
+        "body": [
+            "asm(\"${1:hlt}\");"
+        ],
+        "description": "Inline assembly"
+    },
+    "Return": {
+        "prefix": "return",
+        "body": [
+            "return ${1:0};"
+        ],
+        "description": "Return"
     },
     "Struct": {
         "prefix": [
@@ -51,302 +432,193 @@
             "strct"
         ],
         "body": [
-            "struct ${1:name} {",
-            "\t${2:fieldName} : ${3:fieldType} = ${4:defaultValue};",
+            "struct ${1:Name} {",
+            "\t${2:field}: ${3:int} = ${4:0};",
             "}"
         ],
-        "description": "struct definition"
+        "description": "Struct (all members public)"
+    },
+    "Struct with constructor": {
+        "prefix": "structctor",
+        "body": [
+            "struct ${1:Name} {",
+            "\t${2:field}: ${3:int};",
+            "\tconstructor(${4:v}: ${3:int}) { this.${2:field} = ${4:v}; }",
+            "\t~destructor() { }",
+            "\t${5:show}() => void {",
+            "\t\t$0",
+            "\t}",
+            "}"
+        ],
+        "description": "Struct with constructor, destructor and a method"
+    },
+    "Packed struct": {
+        "prefix": "packed",
+        "body": [
+            "packed struct ${1:Name} {",
+            "\t${2:field}: ${3:u8};",
+            "}"
+        ],
+        "description": "Packed struct (no padding)"
+    },
+    "Union": {
+        "prefix": "union",
+        "body": [
+            "union ${1:Name} {",
+            "\t${2:a}: ${3:u32};",
+            "\t${4:b}: ${5:f32};",
+            "}"
+        ],
+        "description": "Union"
+    },
+    "Generic struct": {
+        "prefix": "structgeneric",
+        "body": [
+            "struct ${1:Box}<${2:T}> {",
+            "\t${3:value}: ${2:T};",
+            "\t${4:get}() => ${2:T} {",
+            "\t\treturn this.${3:value};",
+            "\t}",
+            "}"
+        ],
+        "description": "Generic struct"
+    },
+    "Class": {
+        "prefix": "class",
+        "body": [
+            "class ${1:Name} {",
+            "\tpublic ${2:field}: ${3:int};",
+            "\tconstructor(${4:v}: ${3:int}) { this.${2:field} = ${4:v}; }",
+            "\t~destructor() { }",
+            "\tpublic ${5:method}() => void {",
+            "\t\t$0",
+            "\t}",
+            "}"
+        ],
+        "description": "Class (members private by default; single inheritance: class D : Base)"
+    },
+    "Generic class": {
+        "prefix": "classgeneric",
+        "body": [
+            "class ${1:Box}<${2:T}> {",
+            "\t$0",
+            "}"
+        ],
+        "description": "Generic class"
     },
     "Constructor": {
         "prefix": "constructor",
         "body": [
-            "constructor() => void {",
+            "constructor(${1:params}) {",
             "\t$0",
             "}"
         ],
-        "description": "Constructor"
+        "description": "Constructor (write this.field inside classes)"
+    },
+    "Default constructor": {
+        "prefix": "constructordefault",
+        "body": [
+            "constructor() = default;"
+        ],
+        "description": "Defaulted constructor"
     },
     "Destructor": {
-        "prefix": "~destructor",
-        "body": [
-            "~destructor() => void {",
-            "\t$0",
-            "}"
-        ],
-        "description": "Destructor"
-    },
-    "Method Definition": {
         "prefix": [
-            "method",
-            "(",
-            ") =>"
+            "destructor",
+            "~destructor"
         ],
         "body": [
-            "/**",
-            " * ",
-            " */",
-            "${1:name}() => ${2:void} {",
+            "~destructor() {",
             "\t$0",
             "}"
         ],
-        "description": "Method Definition"
+        "description": "Destructor (spelled literally ~destructor)"
     },
-    "Class Definition": {
-        "prefix": "class",
-        "isFileTemplate": true,
+    "Method": {
+        "prefix": "method",
         "body": [
-            "class ${1:name} {",
-            "\tconstructor(${2:parameters}) => void {",
-            "\t\t$0",
-            "\t}",
-            "\tdestructor() => void {",
-            "\t\t$0",
-            "\t}",
+            "${1:name}(${2:params}) => ${3:void} {",
+            "\t$0",
             "}"
         ],
-        "description": "Class Definition"
+        "description": "Method"
     },
-    "Public Method Definition": {
+    "Public method": {
         "prefix": "public method",
         "body": [
-            "public ${1:name}() => ${2:type} {",
+            "public ${1:name}(${2:params}) => ${3:void} {",
             "\t$0",
             "}"
         ],
-        "description": "Public Method Definition"
+        "description": "Public method (class)"
     },
-    "Private Method Definition": {
+    "Private method": {
         "prefix": "private method",
         "body": [
-            "private ${1:name}() => ${2:type} {",
+            "private ${1:name}(${2:params}) => ${3:void} {",
             "\t$0",
             "}"
         ],
-        "description": "Private Method Definition"
+        "description": "Private method (class)"
     },
-    "Public void Method Definition": {
-        "prefix": "public void method",
+    "Operator overload": {
+        "prefix": "can",
         "body": [
-            "public ${1:name}() => void {",
+            "${1:Type} can ${2:+} (${3:o}: ${1:Type}*) => ${4:${1:Type}} {",
             "\t$0",
             "}"
         ],
-        "description": "Public Method Definition"
+        "description": "Operator overload (pass operands as pointers: a + &b)"
     },
-    "Private void Method Definition": {
-        "prefix": "private void method",
+    "Operator inside type": {
+        "prefix": "canin",
         "body": [
-            "private ${1:name}() => void {",
+            "can ${1:+} (${2:o}: ${3:Type}*) => ${4:${3:Type}} {",
             "\t$0",
             "}"
         ],
-        "description": "Private Method Definition"
+        "description": "Operator overload inside a struct"
     },
-    "Property getter": {
-        "prefix": "get",
+    "Enum": {
+        "prefix": "enum",
         "body": [
-            "",
-            "public get${1:Member}() => ${2:i32} {",
-            "\t${3:return $0}",
-            "}",
-            ""
-        ],
-        "description": "Property getter"
-    },
-    "Property setter": {
-        "prefix": "set",
-        "body": [
-            "",
-            "public set${1:value}(v : ${2:string}) => void {",
-            "\tthis.$3 = v;",
-            "}",
-            ""
-        ],
-        "description": "Property setter"
-    },
-    "Define a full property": {
-        "prefix": "prop",
-        "body": [
-            "",
-            "private _${1:value} : ${2:string};",
-            "public get ${1:value}() : ${2:string} {",
-            "\treturn this._${1:value};",
-            "}",
-            "public set ${1:value}(v : ${2:string}) {",
-            "\tthis._${1:value} = v;",
-            "}",
-            ""
-        ],
-        "description": "Define a full property"
-    },
-    "Interface": {
-        "prefix": [
-            "interface",
-            "iface"
-        ],
-        "body": [
-            "interface ${1:Name} {",
-            "\t${2:methodName}(${3:params}): ${4:returnType};",
+            "enum ${1:Name} {",
+            "\t${2:First},",
+            "\t${3:Second}",
             "}"
         ],
-        "description": "interface definition"
+        "description": "Enum (int32 values; members resolve bare)"
     },
-    "Union": {
-        "prefix": [
-            "union"
-        ],
+    "Enum class": {
+        "prefix": "enum class",
         "body": [
-            "union ${1:Name} {",
-            "\t${2:fieldName} : ${3:fieldType};",
+            "enum class ${1:Name} {",
+            "\t${2:First},",
+            "\t${3:Second}",
             "}"
         ],
-        "description": "union definition"
+        "description": "Enum class (members need qualification)"
     },
-    "Mixin": {
-        "prefix": [
-            "mixin",
-            "mxn"
-        ],
+    "Enum with values": {
+        "prefix": "enumv",
         "body": [
-            "mixin ${1:MixinName} {",
-            "\t${2:// method or property to be shared}",
-            "\t${3:sharedMethod}() {",
-            "\t\t${4:// shared behavior here}",
-            "\t}",
+            "enum ${1:Name} {",
+            "\t${2:A} = ${3:1},",
+            "\t${4:B} = ${5:2}",
             "}"
         ],
-        "description": "Define a reusable mixin"
+        "description": "Enum with explicit integer values"
     },
-    "Apply Mixin": {
-        "prefix": [
-            "with mixin",
-            "apply mixin"
-        ],
-        "body": [
-            "class ${1:MyClass} with ${2:MixinName} {",
-            "\t${3:// your class members}",
-            "}"
-        ],
-        "description": "Apply mixin to class"
-    },
-    "Include Statement": {
-        "prefix": "include",
-        "body": "include \"${0:./module/path}\";",
-        "description": "Include a file in another file"
-    },
-    "Import Statement": {
-        "prefix": "import",
-        "body": "import {$0} from \"${1:./module/path}\";",
-        "description": "Import an external module"
-    },
-    "Log to the console": {
-        "prefix": "log",
-        "body": [
-            "console.log($1);",
-            "$0"
-        ],
-        "description": "Log to the console"
-    },
-    "Log warning to console": {
-        "prefix": "warn",
-        "body": [
-            "console.warn($1);",
-            "$0"
-        ],
-        "description": "Log warning to the console"
-    },
-    "Log error to console": {
-        "prefix": "error",
-        "body": [
-            "console.error($1);",
-            "$0"
-        ],
-        "description": "Log error to the console"
-    },
-    "Log info to console": {
-        "prefix": "info",
-        "body": [
-            "console.info($1);",
-            "$0"
-        ],
-        "description": "Log info to the console"
-    },
-    "For Loop": {
-        "prefix": "for",
-        "body": [
-            "for (let ${1:index} = 0; ${1:index} < ${2:array}.length; ${1:index}++) {",
-            "\tconst ${3:element} = ${2:array}[${1:index}];",
-            "\t$TM_SELECTED_TEXT$0",
-            "}"
-        ],
-        "description": "For Loop"
-    },
-    "For-Each Loop using =>": {
-        "prefix": "foreach =>",
-        "body": [
-            "${1:array}.forEach(${2:element} => {",
-            "\t$TM_SELECTED_TEXT$0",
-            "});"
-        ],
-        "description": "For-Each Loop using =>"
-    },
-    "For-In Loop": {
-        "prefix": "forin",
-        "body": [
-            "for (const ${1:key} in ${2:object}) {",
-            "\tconst ${3:element} = ${1:key}.value();",
-            "\t$TM_SELECTED_TEXT$0",
-            "}"
-        ],
-        "description": "For-In Loop"
-    },
-    "Main Function Statement": {
-        "prefix": ["function main", "main"],
-        "body": [
-            "function main(${1:argc : int, argv : char**}) => i32 {",
-            "\t$TM_SELECTED_TEXT$0",
-            "\treturn 0;",
-            "}"
-        ]
-    },
-    "Function Statement": {
-        "prefix": "function",
-        "body": [
-            "function ${1:name}(${2:params}) => ${3:returnType} {",
-            "\t$TM_SELECTED_TEXT$0",
-            "}"
-        ]
-    },
-    "Template Function": {
-        "prefix": "template",
-        "body": [
-            "function ${2:name}<${1:T}>(${3:arg}: ${1:T}) => ${1:T} {",
-            "\t$0",
-            "\treturn ${3:arg};",
-            "}"
-        ],
-        "description": "Template function with one type parameter"
-    },
-    "Bounded Template Function": {
-        "prefix": "boundedtemplate",
-        "body": [
-            "<${1:T} extends ${2:type1} | ${3:type2} | ${4:type3}>",
-            "function ${5:name}(${6:a}: ${1:T}, ${7:b}: ${1:T}) => ${1:T} {",
-            "\treturn ${6:a} + ${7:b};",
-            "}"
-        ],
-        "description": "Template function with type bounds"
-    },
-    "If Statement": {
+    "If": {
         "prefix": "if",
         "body": [
             "if (${1:condition}) {",
             "\t$TM_SELECTED_TEXT$0",
             "}"
         ],
-        "description": "If Statement"
+        "description": "If"
     },
-    "If-Else Statement": {
+    "If else": {
         "prefix": "ifelse",
         "body": [
             "if (${1:condition}) {",
@@ -355,27 +627,70 @@
             "\t",
             "}"
         ],
-        "description": "If-Else Statement"
+        "description": "If / else"
     },
-    "New Statement": {
-        "prefix": "new",
+    "Else if": {
+        "prefix": "elseif",
         "body": [
-            "const ${1:name} = new ${2:type}(${3:arguments});$0"
+            "else if (${1:condition}) {",
+            "\t$0",
+            "}"
         ],
-        "description": "New Statement"
+        "description": "Else-if branch"
     },
-    "Heap Object New Statement": {
-        "prefix": "new heap",
+    "While": {
+        "prefix": "while",
         "body": [
-            "const ${1:name} = new heap ${2:type}(${3:arguments});$0"
+            "while (${1:condition}) {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
         ],
-        "description": "New object on the heap"
+        "description": "While"
     },
-    "Switch Statement": {
+    "Do while": {
+        "prefix": "dowhile",
+        "body": [
+            "do {",
+            "\t$TM_SELECTED_TEXT$0",
+            "} while (${1:condition});"
+        ],
+        "description": "Do-while"
+    },
+    "For": {
+        "prefix": "for",
+        "body": [
+            "for (let ${1:i}: int = 0; ${1:i} < ${2:n}; ${1:i} = ${1:i} + 1) {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
+        ],
+        "description": "Counted for loop"
+    },
+    "For range (inclusive)": {
+        "prefix": [
+            "forin",
+            "forrange"
+        ],
+        "body": [
+            "for (${1:i} in ${2:0}...${3:n}) {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
+        ],
+        "description": "Range loop, inclusive: a...b"
+    },
+    "For range (exclusive)": {
+        "prefix": "forex",
+        "body": [
+            "for (${1:i} in ${2:0}..<${3:n}) {",
+            "\t$TM_SELECTED_TEXT$0",
+            "}"
+        ],
+        "description": "Range loop, exclusive: a..<b"
+    },
+    "Switch": {
         "prefix": "switch",
         "body": [
-            "switch (${1:key}) {",
-            "\tcase ${2:value}:",
+            "switch (${1:value}) {",
+            "\tcase ${2:0}:",
             "\t\t$0",
             "\t\tbreak;",
             "",
@@ -383,748 +698,357 @@
             "\t\tbreak;",
             "}"
         ],
-        "description": "Switch Statement"
+        "description": "Switch"
     },
-    "While Statement": {
-        "prefix": "while",
+    "Match": {
+        "prefix": "match",
         "body": [
-            "while (${1:condition}) {",
-            "\t$TM_SELECTED_TEXT$0",
+            "match (${1:value}) {",
+            "\t${2:1} => ${3:Console.println(\"one\")},",
+            "\t${4:2}, ${5:3} => ${6:Console.println(\"two or three\")},",
+            "\t_ => ${0:Console.println(\"other\")}",
             "}"
         ],
-        "description": "While Statement"
+        "description": "match statement. `_` is the default and must be last"
     },
-    "Do-While Statement": {
-        "prefix": "dowhile",
+    "Match with ranges": {
+        "prefix": "matchrange",
         "body": [
-            "do {",
-            "\t$TM_SELECTED_TEXT$0",
-            "} while (${1:condition});"
+            "match (${1:n}) {",
+            "\t${2:0}...${3:9} => ${4:Console.println(\"0-9\")},",
+            "\t${5:10}..<${6:20} => ${7:Console.println(\"10-19\")},",
+            "\t_ => ${0:Console.println(\"other\")}",
+            "}"
         ],
-        "description": "Do-While Statement"
+        "description": "match with inclusive (...) and exclusive (..<) ranges"
     },
-    "Try-Catch Statement": {
-        "prefix": "trycatch",
+    "Match expression": {
+        "prefix": "matchexpr",
+        "body": [
+            "let ${1:r} = match (${2:value}) { ${3:1} => ${4:10}, ${5:2} => ${6:20}, _ => ${0:0} };"
+        ],
+        "description": "match used as an expression"
+    },
+    "Match arm": {
+        "prefix": "arm",
+        "body": [
+            "${1:pattern} => ${0:stmt},"
+        ],
+        "description": "match arm"
+    },
+    "Try catch": {
+        "prefix": [
+            "try",
+            "trycatch"
+        ],
         "body": [
             "try {",
             "\t$TM_SELECTED_TEXT$0",
-            "} catch (${1:error}) {",
+            "} catch (${1:e}: ${2:char*}) {",
             "\t",
             "}"
         ],
-        "description": "Try-Catch Statement"
+        "description": "Try / catch (exact-type matching; use char* for string literals)"
     },
-    "Set Timeout Function": {
-        "prefix": "settimeout",
+    "Try catch catch-all": {
+        "prefix": "trycatchall",
         "body": [
-            "setTimeout(() => {",
+            "try {",
             "\t$TM_SELECTED_TEXT$0",
-            "}, ${1:timeout});"
+            "} catch (${1:e}: ${2:char*}) {",
+            "\t$3",
+            "} catch {",
+            "\t",
+            "}"
         ],
-        "description": "Set Timeout Function"
+        "description": "Typed catch plus catch-all (catch { } must be last)"
     },
-    "Set Interval Function": {
-        "prefix": "setinterval",
+    "Try catch finally": {
+        "prefix": "tryfinally",
         "body": [
-            "setInterval(() => {",
+            "try {",
             "\t$TM_SELECTED_TEXT$0",
-            "}, ${1:interval});"
-        ],
-        "description": "Set Interval Function"
-    },
-    "Enum Declaration": {
-        "prefix": "enum",
-        "body": [
-            "enum ${1:EnumName} {",
-            "\t${2:item1},",
-            "\t${3:item2}",
+            "} catch (${1:e}: ${2:char*}) {",
+            "\t$3",
+            "} finally {",
+            "\t",
             "}"
         ],
-        "description": "Enum declaration with optional lookup flag"
+        "description": "Try / catch / finally"
     },
-    "Lookup Enum Declaration": {
-        "prefix": "enum",
+    "Catch clause": {
+        "prefix": "catch",
         "body": [
-            "enum ${1:EnumName}(lookup) {",
-            "\t${2:item1},",
-            "\t${3:item2}",
+            "catch (${1:e}: ${2:char*}) {",
+            "\t$0",
             "}"
         ],
-        "description": "Enum declaration with optional lookup flag"
+        "description": "Additional catch clause"
     },
-    "Enum class Declaration (Optional Lookup)": {
-        "prefix": "enum class",
+    "Catch all": {
+        "prefix": "catchall",
         "body": [
-            "enum class ${1:EnumName}${2:(lookup)} {",
-            "\t${3:item1},",
-            "\t${4:item2}",
+            "catch {",
+            "\t$0",
             "}"
         ],
-        "description": "Enum declaration with optional lookup flag"
+        "description": "Catch anything (must be the last clause)"
     },
-    "Region Start": {
-        "prefix": "#region",
+    "Throw": {
+        "prefix": "throw",
         "body": [
-            "//#region $0"
+            "throw ${1:\"error\"};"
         ],
-        "description": "Folding Region Start"
+        "description": "Throw a value (must fit in 64 bytes)"
     },
-    "Region End": {
-        "prefix": "#endregion",
+    "Defer": {
+        "prefix": "defer",
         "body": [
-            "//#endregion"
+            "defer ${1:cleanup()};"
         ],
-        "description": "Folding Region End"
+        "description": "Run at scope exit, LIFO"
     },
-    // Literals and var declarations
-    "Bool": {
-        "prefix": "bool",
+    "Arena": {
+        "prefix": "arena",
         "body": [
-            "bool${0}"
+            "arena ${1:a} {",
+            "\t$0",
+            "}"
         ],
-        "description": "Bool type"
+        "description": "Everything allocated in the arena is freed at block end"
     },
-    "True": {
-        "prefix": "true",
+    "Arena allocation": {
+        "prefix": "arenanew",
         "body": [
-            "true${0}"
+            "let ${1:p}: ${2:Type}* = new(${3:a}) ${2:Type}(${4:args});"
         ],
-        "description": "True literal"
+        "description": "Allocate in an arena"
     },
-    "False": {
-        "prefix": "false",
+    "Static assert": {
+        "prefix": "static_assert",
         "body": [
-            "false${0}"
+            "static_assert(${1:condition}, \"${2:message}\");"
         ],
-        "description": "False literal"
+        "description": "Compile-time assertion"
     },
-    "Implied type variable declaration": {
+    "Stack object": {
+        "prefix": "stack",
+        "body": [
+            "let ${1:obj} = ${2:Type}(${3:args});"
+        ],
+        "description": "Struct on the stack (destructor runs at scope exit)"
+    },
+    "New": {
+        "prefix": "new",
+        "body": [
+            "let ${1:p}: ${2:Type}* = new ${2:Type}(${3:args});",
+            "$0",
+            "delete ${1:p};"
+        ],
+        "description": "Heap object with delete"
+    },
+    "New array": {
+        "prefix": "newarr",
+        "body": [
+            "let ${1:arr}: ${2:Type}* = new ${2:Type}[${3:2}](${4:args});",
+            "$0",
+            "delete[] ${1:arr};"
+        ],
+        "description": "Heap array with delete[]"
+    },
+    "Malloc": {
+        "prefix": "malloc",
+        "body": [
+            "let ${1:p} = CMem.malloc(sizeof(${2:T})) as ${2:T}*;",
+            "$0",
+            "CMem.free(${1:p} as void*);"
+        ],
+        "description": "Raw allocation (defaults do not run)"
+    },
+    "Console module": {
+        "prefix": "console",
+        "body": [
+            "module Console = import \"standard/1/Console.os\";"
+        ],
+        "description": "Import the Console module"
+    },
+    "Print line": {
         "prefix": [
-            "let",
-            "let var"
+            "println",
+            "log"
         ],
         "body": [
-            "let ${1:variable} = ${2:value};"
+            "Console.println(${1:value});"
         ],
-        "description": "Declare a variable with an implied type"
+        "description": "Console.println (char*, i64, f64, bool, Str.String*)"
     },
-    "Implied type constant declaration": {
-        "prefix": [
-            "const",
-            "const var",
-            "constant var"
-        ],
-        "body": [
-            "const ${1:variable} = ${2:value};"
-        ],
-        "description": "Declare a variable with an implied type"
-    },
-    "Bool variable declaration": {
-        "prefix": "let bool",
-        "body": [
-            "let ${1:flag}: bool = ${2:true};"
-        ],
-        "description": "Declare a boolean variable"
-    },
-    "False variable declaration": {
-        "prefix": "let false var",
-        "body": [
-            "let ${1:flag}: bool = false;",
-            "${0}"
-        ],
-        "description": "Declare a variable initialized to false"
-    },
-    "True variable declaration": {
-        "prefix": "let true var",
-        "body": [
-            "let ${1:flag}: bool = true;",
-            "${0}"
-        ],
-        "description": "Declare a variable initialized to true"
-    },
-    "Void": {
-        "prefix": "let void",
-        "body": [
-            "let ${1:nothing}: void;"
-        ],
-        "description": "Void (typically for return type or null pointer)"
-    },
-    // Integers
-    "Int8": {
-        "prefix": [
-            "i8",
-            "int8"
-        ],
-        "body": [
-            "int8${0}"
-        ],
-        "description": "Signed 8-bit integer"
-    },
-    "Int8 Declaration": {
-        "prefix": [
-            "let i8",
-            "let int8"
-        ],
-        "body": [
-            "let ${1:n}: int8 = ${2:0};"
-        ],
-        "description": "Signed 8-bit integer value declaration"
-    },
-    "UInt8": {
-        "prefix": [
-            "u8",
-            "uint8"
-        ],
-        "body": [
-            "uint8${0}"
-        ],
-        "description": "Unsigned 8-bit integer"
-    },
-    "UInt8 Declaration": {
-        "prefix": [
-            "let u8",
-            "let uint8"
-        ],
-        "body": [
-            "let ${1:n}: uint8 = ${2:0};"
-        ],
-        "description": "Unsigned 8-bit integer value declaration"
-    },
-    "Int16": {
-        "prefix": [
-            "i16",
-            "int16"
-        ],
-        "body": [
-            "int16${0}"
-        ],
-        "description": "Signed 16-bit integer"
-    },
-    "Int16 Declaration": {
-        "prefix": [
-            "let i16",
-            "let int16"
-        ],
-        "body": [
-            "let ${1:n}: int16 = ${2:0};"
-        ],
-        "description": "Signed 16-bit integer value declaration"
-    },
-    "UInt16": {
-        "prefix": [
-            "u16",
-            "uint16"
-        ],
-        "body": [
-            "uint16${0}"
-        ],
-        "description": "Unsigned 16-bit integer"
-    },
-    "UInt16 Declaration": {
-        "prefix": [
-            "let u16",
-            "let uint16"
-        ],
-        "body": [
-            "let ${1:n}: uint16 = ${2:0};"
-        ],
-        "description": "Unsigned 16-bit integer value declaration"
-    },
-    "Int32": {
-        "prefix": [
-            "i32",
-            "int32"
-        ],
-        "body": [
-            "int32${0}"
-        ],
-        "description": "Signed 32-bit integer"
-    },
-    "Int32 Declaration": {
-        "prefix": [
-            "let i32",
-            "let int32"
-        ],
-        "body": [
-            "let ${1:n}: int32 = ${2:0};"
-        ],
-        "description": "Signed 32-bit integer value declaration"
-    },
-    "UInt32": {
-        "prefix": [
-            "u32",
-            "uint32"
-        ],
-        "body": [
-            "uint32${0}"
-        ],
-        "description": "Unsigned 32-bit integer"
-    },
-    "UInt32 Declaration": {
-        "prefix": [
-            "let u32",
-            "let uint32"
-        ],
-        "body": [
-            "let ${1:n}: uint32 = ${2:0};"
-        ],
-        "description": "Unsigned 32-bit integer value declaration"
-    },
-    "Int64": {
-        "prefix": [
-            "i64",
-            "int64"
-        ],
-        "body": [
-            "int64${0}"
-        ],
-        "description": "Signed 64-bit integer"
-    },
-    "Int64 Declaration": {
-        "prefix": [
-            "let i64",
-            "let int64"
-        ],
-        "body": [
-            "let ${1:n}: int64 = ${2:0};"
-        ],
-        "description": "Signed 64-bit integer value declaration"
-    },
-    "UInt64": {
-        "prefix": [
-            "u64",
-            "uint64"
-        ],
-        "body": [
-            "uint64${0}"
-        ],
-        "description": "Unsigned 64-bit integer"
-    },
-    "UInt64 Declaration": {
-        "prefix": [
-            "let u64",
-            "let uint64"
-        ],
-        "body": [
-            "let ${1:n}: uint64 = ${2:0};"
-        ],
-        "description": "Unsigned 64-bit integer value declaration"
-    },
-    "Int128": {
-        "prefix": [
-            "i128",
-            "int128"
-        ],
-        "body": [
-            "int128${0}"
-        ],
-        "description": "Signed 128-bit integer"
-    },
-    "Int128 Declaration": {
-        "prefix": [
-            "let i128",
-            "let int128"
-        ],
-        "body": [
-            "let ${1:n}: int128 = ${2:0};"
-        ],
-        "description": "Signed 128-bit integer value declaration"
-    },
-    "UInt128": {
-        "prefix": [
-            "u128",
-            "uint128"
-        ],
-        "body": [
-            "uint128${0}"
-        ],
-        "description": "Unsigned 128-bit integer"
-    },
-    "UInt128 Declaration": {
-        "prefix": [
-            "let u128",
-            "let uint128"
-        ],
-        "body": [
-            "let ${1:n}: uint128 = ${2:0};"
-        ],
-        "description": "Unsigned 128-bit integer value declaration"
-    },
-    "Int256": {
-        "prefix": [
-            "i256",
-            "int256"
-        ],
-        "body": [
-            "int256${0}"
-        ],
-        "description": "Signed 256-bit integer"
-    },
-    "Int256 Declaration": {
-        "prefix": [
-            "let i256",
-            "let int256"
-        ],
-        "body": [
-            "let ${1:n}: int256 = ${2:0};"
-        ],
-        "description": "Signed 256-bit integer value declaration"
-    },
-    "UInt256": {
-        "prefix": [
-            "u256",
-            "uint256"
-        ],
-        "body": [
-            "uint256${0}"
-        ],
-        "description": "Unsigned 256-bit integer"
-    },
-    "UInt256 Declaration": {
-        "prefix": [
-            "let u256",
-            "let uint256"
-        ],
-        "body": [
-            "let ${1:n}: uint256 = ${2:0};"
-        ],
-        "description": "Unsigned 256-bit integer value declaration"
-    },
-    "Int512": {
-        "prefix": [
-            "i512",
-            "int512"
-        ],
-        "body": [
-            "int512${0}"
-        ],
-        "description": "Signed 512-bit integer"
-    },
-    "Int512 Declaration": {
-        "prefix": [
-            "let i512",
-            "let int512"
-        ],
-        "body": [
-            "let ${1:n}: int512 = ${2:0};"
-        ],
-        "description": "Signed 512-bit integer value declaration"
-    },
-    "UInt512": {
-        "prefix": [
-            "u512",
-            "uint512"
-        ],
-        "body": [
-            "uint512${0}"
-        ],
-        "description": "Unsigned 512-bit integer"
-    },
-    "UInt512 Declaration": {
-        "prefix": [
-            "let u512",
-            "let uint512"
-        ],
-        "body": [
-            "let ${1:n}: uint512 = ${2:0};"
-        ],
-        "description": "Unsigned 512-bit integer value declaration"
-    },
-    "Int1024": {
-        "prefix": [
-            "i1024",
-            "int1024"
-        ],
-        "body": [
-            "int1024${0}"
-        ],
-        "description": "Signed 1024-bit integer"
-    },
-    "Int1024 Declaration": {
-        "prefix": [
-            "let i1024",
-            "let int1024"
-        ],
-        "body": [
-            "let ${1:n}: int1024 = ${2:0};"
-        ],
-        "description": "Signed 1024-bit integer value declaration"
-    },
-    "UInt1024": {
-        "prefix": [
-            "u1024",
-            "uint1024"
-        ],
-        "body": [
-            "uint1024${0}"
-        ],
-        "description": "Unsigned 1024-bit integer"
-    },
-    "UInt1024 Declaration": {
-        "prefix": [
-            "let u1024",
-            "let uint1024"
-        ],
-        "body": [
-            "let ${1:n}: uint1024 = ${2:0};"
-        ],
-        "description": "Unsigned 1024-bit integer value declaration"
-    },
-    "BigInt": {
-        "prefix": [
-            "BigInt",
-            "bigint"
-        ],
-        "body": [
-            "BigInt${0}"
-        ],
-        "description": "Arbitrary-precision integer"
-    },
-    "BigInt Declaration": {
-        "prefix": [
-            "let BigInt",
-            "let bigint"
-        ],
-        "body": [
-            "let ${1:n}: BigInt = ${2:0};"
-        ],
-        "description": "Arbitrary-precision integer value declaration"
-    },
-    // Floating point
-    "Half": {
-        "prefix": [
-            "half",
-            "f16"
-        ],
-        "body": [
-            "half${0}"
-        ],
-        "description": "16-bit floating point"
-    },
-    "Half Declaration": {
-        "prefix": [
-            "let f16",
-            "let half"
-        ],
-        "body": [
-            "let ${1:f}: half = ${2:0.0};"
-        ],
-        "description": "16-bit floating point value declaration"
-    },
-    "Float": {
-        "prefix": [
-            "float",
-            "f32"
-        ],
-        "body": [
-            "float"
-        ],
-        "description": "32-bit float"
-    },
-    "Float Declaration": {
-        "prefix": [
-            "let f32",
-            "let float"
-        ],
-        "body": [
-            "let ${1:f}: float = ${2:0.0};"
-        ],
-        "description": "32-bit float value declaration"
-    },
-    "Double": {
-        "prefix": [
-            "double",
-            "f64"
-        ],
-        "body": [
-            "double${0}"
-        ],
-        "description": "64-bit double"
-    },
-    "Double Declaration": {
-        "prefix": [
-            "let f64",
-            "let double"
-        ],
-        "body": [
-            "let ${1:f}: double = ${2:0.0};"
-        ],
-        "description": "64-bit double value declaration"
-    },
-    "FP128": {
-        "prefix": [
-            "f128",
-            "FP128",
-            "long double",
-            "long_double"
-        ],
-        "body": [
-            "long_double${0}"
-        ],
-        "description": "128-bit float"
-    },
-    "FP128 Declaration": {
-        "prefix": [
-            "let f128",
-            "let fp128"
-        ],
-        "body": [
-            "let ${1:f}: long_double = ${2:0.0};"
-        ],
-        "description": "128-bit float value declaration"
-    },
-    "FP80": {
-        "prefix": "f80",
-        "body": [
-            "f80${0}"
-        ],
-        "description": "80-bit float value declaration"
-    },
-    "X86_FP80": {
-        "prefix": "x86_fp80",
-        "body": [
-            "x86_fp80${0}"
-        ],
-        "description": "Intel x87 80-bit float"
-    },
-    "X86_FP80 Declaration": {
-        "prefix": "let x86_fp80",
+    "Print": {
+        "prefix": "print",
         "body": [
-            "let ${1:f}: x86_fp80 = ${2:0.0};"
+            "Console.print(${1:\"text\"});"
         ],
-        "description": "Intel x87 80-bit float value declaration"
+        "description": "Console.print (char*)"
     },
-    "PPC_FP128": {
-        "prefix": "ppc_fp128",
+    "Print template": {
+        "prefix": "printt",
         "body": [
-            "ppc_fp128${0};"
+            "Console.println(`${1:n} = \\${${2:n}}`);"
         ],
-        "description": "PowerPC 128-bit float"
+        "description": "println with backtick interpolation"
     },
-    "PPC_FP128 Declaration": {
-        "prefix": "let ppc_fp128",
+    "Warn": {
+        "prefix": "warn",
         "body": [
-            "let ${1:f}: ppc_fp128 = ${2:0.0};"
+            "Console.warn(${1:\"message\"});"
         ],
-        "description": "PowerPC 128-bit float value declaration"
+        "description": "Write to stderr"
     },
-    "String": {
-        "prefix": "string",
+    "Error": {
+        "prefix": "error",
         "body": [
-            "let ${1:text}: string = \"${2:Hello}\";"
+            "Console.error(${1:\"message\"});"
         ],
-        "description": "UTF-8 string (char*)"
+        "description": "Write to stderr"
     },
-    "UTF8": {
-        "prefix": "utf8",
+    "Info": {
+        "prefix": "info",
         "body": [
-            "let ${1:text}: utf8 = \"${2:Hello}\";"
+            "Console.info(${1:\"message\"});"
         ],
-        "description": "UTF-16 string (pointer)"
+        "description": "Console.info"
     },
-    "UTF16": {
-        "prefix": "utf16",
+    "Read line": {
+        "prefix": "readline",
         "body": [
-            "let ${1:text}: utf16 = \"${2:Hello}\";"
+            "let ${1:line}: Str.String;",
+            "while (Console.readLine(&${1:line})) {",
+            "\t$0",
+            "}",
+            "${1:line}.free();"
         ],
-        "description": "UTF-16 string (pointer)"
+        "description": "Read stdin lines until EOF"
     },
-    "UTF32": {
-        "prefix": "utf32",
+    "Serial include": {
+        "prefix": "serial",
         "body": [
-            "let ${1:text}: utf32 = \"${2:Hello}\";"
+            "include \"standard/1/Serial.os\";"
         ],
-        "description": "UTF-32 string (pointer)"
+        "description": "Serial and port I/O (x86, privileged)"
     },
-    "int32 variable": {
-        "prefix": "int32",
+    "Volatile load intrinsic": {
+        "prefix": "volatileload",
         "body": [
-            "let ${1:varName}: int32 = ${2:0};"
+            "intrinsic fn volatile_load_${1:u32}(p: ${1:u32}*) => ${1:u32};",
+            "intrinsic fn volatile_store_${1:u32}(p: ${1:u32}*, v: ${1:u32}) => void;"
         ],
-        "description": "Declare int32 variable"
+        "description": "Volatile load/store intrinsics (declare before use)"
     },
-    "float64 variable": {
-        "prefix": "f64",
+    "UEFI entry": {
+        "prefix": "efi_main",
         "body": [
-            "let ${1:varName}: f64 = ${2:0.0};"
+            "function efi_main(${1:image}: void*, ${2:table}: void*) => u64 {",
+            "\t$0",
+            "\treturn 0;",
+            "}"
         ],
-        "description": "Declare float64 (f64) variable"
+        "description": "UEFI entry point (build with --target uefi)"
     },
-    "pointer variable": {
-        "prefix": "ptr",
+    "HTTP handler": {
+        "prefix": "httphandler",
         "body": [
-            "let ${1:varName}: ${2:int32}* = ${3:null};"
+            "function ${1:handle}(req: HS.Request*, res: HS.Response*) => void {",
+            "\t$0",
+            "}"
         ],
-        "description": "Declare a pointer to a type"
+        "description": "HttpServer handler (a local function, fn type)"
     },
-    "reference variable": {
-        "prefix": "ref",
+    "Thread entry": {
+        "prefix": "threadentry",
         "body": [
-            "let ${1:varName}: &${2:int32} = ${3:someRef};"
+            "function ${1:worker}(arg: void*) => u32 {",
+            "\t$0",
+            "\treturn 0;",
+            "}"
         ],
-        "description": "Declare a reference to a type"
+        "description": "Thread entry: fn(void*) => u32"
     },
-    "fixed array": {
-        "prefix": "farr",
+    "Class with base": {
+        "prefix": "classbase",
         "body": [
-            "let ${1:arrName}: [${2:4}]${3:int32} = [${4:0}, ${5:0}, ${6:0}, ${7:0}];"
+            "class ${1:Name} : ${2:Base} {",
+            "\t$0",
+            "}"
         ],
-        "description": "Declare a fixed-size array"
+        "description": "Class with a base class"
     },
-    "dynamic array": {
-        "prefix": "darr",
+    "Interface": {
+        "prefix": "interface",
         "body": [
-            "let ${1:arrName}: []${2:int32} = [];"
+            "interface ${1:Name} {",
+            "\t${2:method}(${3:params}) => ${4:void};",
+            "}"
         ],
-        "description": "Declare a dynamic array"
+        "description": "Interface: method signatures only. Use it through Name*"
     },
-    "multi-dimensional fixed array": {
-        "prefix": "mfarr",
+    "Struct promising interfaces": {
+        "prefix": "structcan",
         "body": [
-            "let ${1:matrix}: [${2:4}][${3:3}]${4:int32} = ...;"
+            "struct ${1:Name} can ${2:Interface} {",
+            "\t$0",
+            "}"
         ],
-        "description": "Declare a 2D fixed-size array"
+        "description": "Struct that promises an interface"
     },
-    "type alias": {
-        "prefix": "typealias",
+    "Class promising interfaces": {
+        "prefix": "classcan",
         "body": [
-            "type ${1:AliasName} = ${2:int32};"
+            "class ${1:Name}${2: : ${3:Base}} can ${4:Interface} {",
+            "\t$0",
+            "}"
         ],
-        "description": "Create a type alias"
+        "description": "Class that promises one or more interfaces (can A, B)"
     },
-    "pointer to pointer": {
-        "prefix": "pptr",
+    "Interface promise (free form)": {
+        "prefix": "promise",
         "body": [
-            "let ${1:ptrName}: ${2:int32}** = ${3:null};"
+            "${1:Type} can ${2:Interface};"
         ],
-        "description": "Pointer to pointer"
+        "description": "Promise an interface after the type, also for types from other modules"
     },
-    "reference to array": {
-        "prefix": "refarr",
+    "Conversion hook": {
+        "prefix": "canas",
         "body": [
-            "let ${1:refName}: &[]${2:int32} = ${3:someArray};"
+            "can as ${1:i64} {",
+            "\t$0",
+            "}"
         ],
-        "description": "Reference to a dynamic array"
+        "description": "Explicit conversion hook inside a type: x as T"
     },
-    "utf8 string": {
-        "prefix": "str",
+    "Conversion hook (full form)": {
+        "prefix": "canasfull",
         "body": [
-            "let ${1:text}: string = \"${2:Hello, World}\";"
+            "can as ${1:i64} () => ${1:i64} {",
+            "\t$0",
+            "}"
         ],
-        "description": "UTF8 string"
+        "description": "Explicit conversion hook, full form"
     },
-    "utf16 string": {
-        "prefix": "utf16",
+    "Implicit conversion hook": {
+        "prefix": "canimplicit",
         "body": [
-            "let ${1:text}: utf16* = ${2:null};"
+            "can implicit as ${1:i64} {",
+            "\t$0",
+            "}"
         ],
-        "description": "UTF16 pointer string"
+        "description": "Implicit conversion hook inside a type"
     },
-    "utf32 string": {
-        "prefix": "utf32",
+    "Conversion hook (free form)": {
+        "prefix": "canasfree",
         "body": [
-            "let ${1:text}: utf32* = ${2:null};"
+            "${1:Type} can ${2|as,implicit as|} ${3:i64} {",
+            "\t$0",
+            "}"
         ],
-        "description": "UTF32 pointer string"
+        "description": "Conversion hook after the type, also for types from other modules"
     }
 }

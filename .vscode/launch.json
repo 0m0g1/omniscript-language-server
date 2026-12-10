@@ -1,18 +1,13 @@
+// .vscode/launch.json
 {
-    "version": "0.2.0",
-    "configurations": [
-      {
-        "name": "Run OmniScript Extension",
-        "type": "extensionHost",
-        "request": "launch",
-        "runtimeExecutable": "${execPath}",
-        "args": [
-          "--extensionDevelopmentPath=${workspaceFolder}/client"
-        ],
-        "outFiles": [
-          "${workspaceFolder}/client/**/*.js"
-        ]
-      }
-    ]
-  }
-  
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run OmniScript Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "C:\\dev\\omniscript\\omniscript"],
+      "outFiles": []
+    }
+  ]
+}
