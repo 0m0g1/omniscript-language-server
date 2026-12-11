@@ -307,7 +307,7 @@ function safetyDiagnostics(text) {
     const key = t.start + ':' + message;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push(Object.assign({ start: t.start, end: t.end, severity, message }, extra));
+    out.push(Object.assign({ start: t.start, end: t.end, severity, message, hint: severity === 2 }, extra));
   };
   const code = lex(text).tokens.filter(t => t.kind !== 'comment');
   const regions = safeRegions(text);

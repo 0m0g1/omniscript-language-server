@@ -70,7 +70,16 @@ function toDiagnostics(objects, opts) {
         message: stripOrigin(r.message || '')
       });
     }
-    out.push({ severity, line, startCol, endLine, endCol, message, related });
+    // Optional `fixes`: [{ title, edits: [{ file, line, col, endLine, endCol, old, text }] }], positions like `location`.
+    // Kept only when every edit is in this file.
+    const fixes = (o.fixes || []).filter(f => f && f.title && Array.isArray(f.edits) && f.edits.length &&
+      f.edits.every(e => e && e.file && typeof e.old === 'string' && typeof e.text === 'string' &&
+        same(absFile(opts.cwd, e.file), path.resolve(opts.docPath))))
+      .map(f => ({ title: f.title, isPreferred: f.isPreferred !== false, edits: f.edits.map(e => {
+        const start = { line: e.line - 1, character: e.col - 1 };
+        return { range: { start, end: { line: (e.endLine || e.line) - 1, character: e.endCol - 1 } }, old: e.old, newText: e.text };
+      }) }));
+    out.push({ severity, line, startCol, endLine, endCol, message, related, fixes });
   }
   return out;
 }

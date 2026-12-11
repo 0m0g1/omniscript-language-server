@@ -56,24 +56,31 @@ function directives(text) {
   return { entry, args };
 }
 
-function includersOf(file) {
-  const dir = path.dirname(file);
-  let names = [];
-  try { names = fs.readdirSync(dir).filter(n => /\.os$/i.test(n)); } catch (e) { return []; }
-  const out = [];
-  for (const n of names) {
-    const other = path.join(dir, n);
-    if (same(other, file)) continue;
-    let t;
-    try { t = fs.readFileSync(other, 'utf8'); } catch (e) { continue; }
-    const re = /\binclude\s*"([^"]+)"/g;
-    let m;
-    while ((m = re.exec(t))) {
-      const p = path.resolve(dir, m[1]);
-      if (same(p, file) || same(p + '.os', file)) { out.push(other); break; }
+// Same search as the language server: this folder, then the folders above up to the workspace.
+// An include path may be written from the launch folder (`root`) or from the including file's folder.
+function includersOf(file, root) {
+  let dir = path.dirname(file);
+  for (let up = 0; up < 5; up++) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(n => /\.os$/i.test(n)); } catch (e) { break; }
+    const out = [];
+    for (const n of names) {
+      const other = path.join(dir, n);
+      if (same(other, file)) continue;
+      let t;
+      try { t = fs.readFileSync(other, 'utf8'); } catch (e) { continue; }
+      const re = /^\s*include\s*"([^"]+)"/gm;
+      let m;
+      while ((m = re.exec(t))) {
+        if ([root, dir].some(base => { const p = path.resolve(base, m[1]); return same(p, file) || same(p + '.os', file); })) { out.push(other); break; }
+      }
     }
+    if (out.length) return out;
+    const parent = path.dirname(dir);
+    if (same(dir, root) || parent === dir) break;
+    dir = parent;
   }
-  return out;
+  return [];
 }
 
 // The file to hand to the engine: `// @entry x.os`, else the single sibling that includes this file (up to 4 levels).
@@ -89,7 +96,7 @@ function entryFor(file, text, wsRoot) {
   let cur = file;
   const seen = [file];
   for (let i = 0; i < 4; i++) {
-    const inc = includersOf(cur);
+    const inc = includersOf(cur, cfg().get('engineRoot', '') || wsRoot);
     if (inc.length !== 1 || seen.some(s => same(s, inc[0]))) break;
     cur = inc[0];
     seen.push(cur);
@@ -106,6 +113,17 @@ function resolveDebugEngine(wsRoot) {
     workspaceRoot: wsRoot,
     engineExe: resolveEngine(wsRoot).exe
   });
+}
+
+// --debug actions are only offered when a Debug build of the engine exists, so ordinary installs never see them.
+function hasDebugEngine(doc) {
+  const d = doc || (vscode.window.activeTextEditor || {}).document;
+  const folder = (vscode.workspace.workspaceFolders || [])[0];
+  const wsRoot = d && d.uri.scheme === 'file' ? workspaceFolderFor(d) : folder && folder.uri.fsPath;
+  return !!wsRoot && !!resolveDebugEngine(wsRoot);
+}
+function updateDebugContext() {
+  vscode.commands.executeCommand('setContext', 'omniscript.hasDebugEngine', hasDebugEngine());
 }
 
 async function askForDebugEngine(wsRoot) {
@@ -158,6 +176,7 @@ function errorLogFor(cwd, entry) {
 // Each mode returns engine options (before the file). `--target X` selects AOT in the engine, so --execute/--make come after it.
 const MODES = {
   run:        { label: '$(play) Run (JIT)',                         opts: () => ['--execute'] },
+  safety:     { label: '$(shield) Safety check (--safety-check)',     opts: () => ['--safety-check'] },
   runDebug:   { debug: true, label: '$(debug-alt) Run with --debug (Debug engine, log file in .omniscript/logs)', opts: () => ['--debug', '--execute'] },
   build:      { label: '$(package) Build executable (AOT)',         opts: () => ['--make'] },
   buildRun:   { thenRun: true, label: '$(run-all) Build and run (AOT)', opts: () => ['--make'] },
@@ -413,6 +432,7 @@ async function runMode(modeKey) {   // a MODES key, or a mode object { label, op
 
 function activate(context) {
   extState = context.workspaceState;
+  updateDebugContext();
   for (const key of Object.keys(MODES)) {
     context.subscriptions.push(vscode.commands.registerCommand('omniscript.' + key, () => runMode(key)));
   }
@@ -437,7 +457,7 @@ function activate(context) {
   }));
   context.subscriptions.push(vscode.commands.registerCommand('omniscript.pick', async () => {
     const picked = await vscode.window.showQuickPick(
-      [...Object.entries(MODES).map(([key, m]) => ({ label: m.label, key })), { label: '$(globe) Build for target...', key: '__target' }],
+      [...Object.entries(MODES).filter(([, m]) => !m.debug || hasDebugEngine()).map(([key, m]) => ({ label: m.label, key })), { label: '$(globe) Build for target...', key: '__target' }],
       { placeHolder: 'OmniScript: run or build the current file' });
     if (!picked) return;
     if (picked.key === '__target') buildSpec(await pickTarget()); else runMode(picked.key);
@@ -446,26 +466,42 @@ function activate(context) {
   // Code lens above `function main(` / `function efi_main(`: Run, Run with --debug (UEFI entry: Build and boot).
   const lensEmitter = new vscode.EventEmitter();
   context.subscriptions.push(
+    vscode.commands.registerCommand('omniscript.toggleSafetyHints', () => cfg().update('safetyHints', !cfg().get('safetyHints', true),
+      vscode.workspace.workspaceFolders ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global)),
     vscode.commands.registerCommand('omniscript.lensRun', async (uri, key) => {
       const doc = await vscode.workspace.openTextDocument(uri);
       await vscode.window.showTextDocument(doc, { preserveFocus: false });
       runMode(key);
     }),
-    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('omniscript.codeLens')) lensEmitter.fire(); }),
+    vscode.workspace.onDidChangeConfiguration(e => { if (['codeLens', 'codeLensActions', 'safetyHints', 'enginePath', 'debugEnginePath'].some(k => e.affectsConfiguration('omniscript.' + k))) lensEmitter.fire(); }),
+    // Re-check on editor switch, so a Debug build made while VS Code is open shows up.
+    vscode.window.onDidChangeActiveTextEditor(() => { updateDebugContext(); lensEmitter.fire(); }),
     vscode.languages.registerCodeLensProvider({ language: 'omniscript', scheme: 'file' }, {
       onDidChangeCodeLenses: lensEmitter.event,
       provideCodeLenses(document) {
         if (!cfg().get('codeLens', true)) return [];
         const lenses = [];
-        const re = /^\s*(?:(?:public|private|export|extern)\s+)*(?:async\s+)?function\s+(main|efi_main)\s*\(/;
+        const re = /^\s*(?:(?:public|private|export|extern|safe|async|inline|noexcept)\s+)*function\s+(main|efi_main)\s*\(/;
         for (let i = 0; i < document.lineCount; i++) {
           const m = re.exec(document.lineAt(i).text);
           if (!m) continue;
           const range = new vscode.Range(i, 0, i, 0);
           const mk = (title, key) => new vscode.CodeLens(range, { title, command: 'omniscript.lensRun', arguments: [document.uri, key] });
           if (m[1] === 'efi_main') lenses.push(mk('$(vm) Build UEFI and boot', 'uefi'), mk('$(package) Build UEFI only', 'uefiBuild'));
-          else lenses.push(mk('$(play) Run (JIT)', 'run'), mk('$(package) Build', 'build'), mk('$(run-all) Build and run', 'buildRun'), mk('$(debug-alt) Run with --debug', 'runDebug'), mk('$(check) Check (--dry)', 'dry'),
-            new vscode.CodeLens(range, { title: '$(debug) Debug', command: 'omniscript.lensDebug', arguments: [document.uri, 'aot'] }));
+          else {
+            const hints = cfg().get('safetyHints', true);
+            const all = {
+              run: mk('$(play) Run (JIT)', 'run'),
+              build: mk('$(package) Build', 'build'),
+              buildRun: mk('$(run-all) Build and run', 'buildRun'),
+              safety: mk('$(shield) Safety check', 'safety'),
+              hints: new vscode.CodeLens(range, { title: `$(lightbulb) Hints: ${hints ? 'on' : 'off'}`, command: 'omniscript.toggleSafetyHints' }),
+              runDebug: hasDebugEngine(document) ? mk('$(debug-alt) Run with --debug', 'runDebug') : null,
+              dry: mk('$(check) Check (--dry)', 'dry'),
+              debug: new vscode.CodeLens(range, { title: '$(debug) Debug', command: 'omniscript.lensDebug', arguments: [document.uri, 'aot'] })
+            };
+            for (const key of cfg().get('codeLensActions', ['run', 'build', 'buildRun', 'safety', 'hints'])) if (all[key]) lenses.push(all[key]);
+          }
         }
         return lenses;
       }
@@ -502,6 +538,7 @@ function activate(context) {
   refresh();
 
   // Debugger (client/debug.js): lldb-dap on a `-g` native build.
+  require('./sidebar').activate(context, { resolveEngine, engineNotFound, startTask });
   require('./debug').activate(context, { cfg, resolveEngine, engineNotFound, entryFor, workspaceFolderFor, channel });
 }
 

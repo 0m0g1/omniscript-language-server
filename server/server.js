@@ -37,6 +37,7 @@ const defaults = {
   engineTimeoutMs: 15000,
   autoImportOnType: true,  // typing `Console.log(` adds the import by itself
   semanticTokens: true,    // colour identifiers by what they resolve to (fixes regex misfires)
+  safetyHints: true,       // safety warnings and suggestions outside `safe` (engine: --safety-warnings)
   diagJson: true,          // read compiler diagnostics from `--diag-json` (falls back to the text parser)
   formatGenerics: 'keep',  // `Osengine --format --generics`: 'keep' | 'leading' | 'trailing'
   formatSemicolons: 'keep', // `--semicolons`: 'keep' | 'add' (appends a missing `;` to simple statements)
@@ -50,6 +51,7 @@ const localDiags = new Map();
 const engineDiags = new Map();
 const runTokens = new Map();
 let warnedMissingEngine = false;
+let hintsUnsupported = false;  // the engine predates --safety-warnings
 let jsonUnsupported = false;   // the engine on disk predates --diag-json: use the text parser
 
 // ------------------------------------------------------------ init / config
@@ -89,7 +91,9 @@ async function refreshSettings() {
 connection.onDidChangeConfiguration(async () => {
   warnedMissingEngine = false;
   jsonUnsupported = false;
+  hintsUnsupported = false;
   await refreshSettings();
+  documents.all().forEach(runLocal);
   documents.all().forEach(runEngine);
   loadStdlib();
 });
@@ -197,19 +201,28 @@ function resolveFile(p, fromFile) {
   return null;
 }
 
+// Files that `include` this one: in its own folder, else the nearest folder above that has one
+// (emu.os includes emu/core_gb.os), no higher than the workspace.
 function findIncluders(file) {
-  const dir = path.dirname(file);
-  let names = [];
-  try { names = fs.readdirSync(dir).filter(n => /\.os$/i.test(n)); } catch (e) { return []; }
-  const out = [];
-  for (const n of names) {
-    const other = path.join(dir, n);
-    if (sameFile(other, file)) continue;
-    const info = readInfo(other);
-    if (!info) continue;
-    if (info.includes.some(inc => { const r = resolveFile(inc, other); return r && sameFile(r, file); })) out.push(other);
+  let dir = path.dirname(file);
+  for (let up = 0; up < 5; up++) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(n => /\.os$/i.test(n)); } catch (e) { break; }
+    const out = [];
+    for (const n of names) {
+      const other = path.join(dir, n);
+      if (sameFile(other, file)) continue;
+      const info = readInfo(other);
+      if (!info) continue;
+      if (info.includes.some(inc => { const r = resolveFile(inc, other); return r && sameFile(r, file); })) out.push(other);
+    }
+    if (out.length) return out;
+    if (workspaceRoot && sameFile(dir, workspaceRoot)) break;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
   }
-  return out;
+  return [];
 }
 
 // Returns { entry, via } where entry is the file to hand to the engine.
@@ -276,7 +289,7 @@ function publish(doc) {
 
 function runLocal(doc) {
   const text = doc.getText();
-  const diags = analysis.localDiagnostics(text).map(p => ({
+  const diags = analysis.localDiagnostics(text).filter(p => settings.safetyHints !== false || !p.hint).map(p => ({
     severity: p.severity,
     range: { start: doc.positionAt(p.start), end: doc.positionAt(p.end) },
     message: p.message,
@@ -314,7 +327,8 @@ function runEngine(doc) {
   try { fs.mkdirSync(path.dirname(lintOut), { recursive: true }); } catch (e) { /* ignore */ }
 
   const useJson = settings.diagJson !== false && !jsonUnsupported;
-  execFile(engine, ['-o', lintOut, ...extraArgs, ...(useJson ? ['--diag-json'] : []), '--dry', arg],
+  const useHints = useJson && settings.safetyHints !== false && !hintsUnsupported;
+  execFile(engine, ['-o', lintOut, ...extraArgs, ...(useHints ? ['--safety-warnings'] : []), ...(useJson ? ['--diag-json'] : []), '--dry', arg],
     { cwd, timeout: settings.engineTimeoutMs, windowsHide: true, maxBuffer: 10 * 1024 * 1024,
       env: { ...process.env, OMNISCRIPT_NO_ERROR_LOG: '1' } },   // lint must not append to omniscript_errors.log on every save
     (err, stdout, stderr) => {
@@ -329,6 +343,12 @@ function runEngine(doc) {
         return;
       }
       const output = `${stdout}\n${stderr}`;
+      if (useHints && /Unknown option '--safety-warnings'/.test(output)) {   // older engine build: plain check
+        hintsUnsupported = true;
+        connection.console.log('engine has no --safety-warnings yet; showing normal diagnostics only');
+        runEngine(doc);
+        return;
+      }
       if (useJson && /Unknown option '--diag-json'/.test(output)) {   // older engine build: retry with the text parser
         jsonUnsupported = true;
         connection.console.log('engine has no --diag-json yet; using the text parser');
@@ -360,6 +380,7 @@ function runEngine(doc) {
           source: 'omniscript (engine)'
         };
         if (d.related && d.related.length) diag.relatedInformation = d.related.map(r => ({ location: { uri: r.uri, range: r.range }, message: r.message }));
+        if (d.fixes && d.fixes.length) diag.data = { fixes: d.fixes };
         return diag;
       }));
       publish(doc);
@@ -1034,8 +1055,23 @@ function fixActions({ textDocument, range, context }) {
   const ins = (off, newText) => ({ range: { start: doc.positionAt(off), end: doc.positionAt(off) }, newText });
   const repl = (a, b, newText) => ({ range: { start: doc.positionAt(a), end: doc.positionAt(b) }, newText });
   const locals = context.diagnostics.some(d => d.code) ? analysis.localDiagnostics(text) : [];
+  // Fixes the engine sends with a diagnostic. Skipped if the text they replace has changed since.
+  for (const d of context.diagnostics) {
+    for (const f of (d.data && d.data.fixes) || []) {
+      // The engine counts columns in UTF-8 bytes, the editor in UTF-16 units: they differ after non-ASCII text.
+      const at = p => {
+        const line = doc.getText({ start: { line: p.line, character: 0 }, end: { line: p.line + 1, character: 0 } });
+        return { line: p.line, character: Buffer.from(line, 'utf8').subarray(0, p.character).toString('utf8').length };
+      };
+      const edits = f.edits.map(e => ({ range: { start: at(e.range.start), end: at(e.range.end) }, old: e.old, newText: e.newText }));
+      if (edits.every(e => doc.getText(e.range) === e.old)) {
+        edit(f.title, d, edits.map(e => ({ range: e.range, newText: e.newText })), f.isPreferred);
+      }
+    }
+  }
   // The engine's help rewrites a `"text" + number` line as a template string: offer to apply it.
   for (const d of context.diagnostics) {
+    if (d.data && d.data.fixes) continue;   // already offered above
     const m = /Use a template string: (`(?:[^`\\\n]|\\.)*`)/.exec(d.message);
     if (!m || d.range.start.line !== d.range.end.line) continue;
     const from = doc.offsetAt({ line: d.range.start.line, character: 0 });

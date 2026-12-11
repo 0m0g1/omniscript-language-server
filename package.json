@@ -210,6 +210,36 @@
           "type": "string",
           "default": "",
           "description": "Full path to lldb-dap(.exe) used by the OmniScript debugger. Empty = <engine folder>/toolchain/bin, then omniscript.toolchain, then PATH."
+        },
+        "omniscript.safetyHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show safety warnings and suggestions outside `safe` blocks. Compiler hints need an engine with --safety-warnings."
+        },
+        "omniscript.codeLensActions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "run",
+              "build",
+              "buildRun",
+              "safety",
+              "hints",
+              "runDebug",
+              "dry",
+              "debug"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "run",
+            "build",
+            "buildRun",
+            "safety",
+            "hints"
+          ],
+          "description": "Actions shown above `function main`, in this order. runDebug also needs a Debug engine."
         }
       }
     },
@@ -218,6 +248,11 @@
         "command": "omniscript.run",
         "title": "OmniScript: Run (JIT)",
         "icon": "$(play)"
+      },
+      {
+        "command": "omniscript.safety",
+        "title": "OmniScript: Safety check",
+        "icon": "$(shield)"
       },
       {
         "command": "omniscript.runDebug",
@@ -302,9 +337,68 @@
         "command": "omniscript.debugJit",
         "title": "OmniScript: Debug (JIT = same native build)",
         "icon": "$(debug)"
+      },
+      {
+        "command": "omniscript.pkg.add",
+        "title": "OmniScript: Add dependency",
+        "icon": "$(add)"
+      },
+      {
+        "command": "omniscript.pkg.install",
+        "title": "OmniScript: Install dependencies",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "omniscript.pkg.update",
+        "title": "OmniScript: Update",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "omniscript.pkg.refresh",
+        "title": "OmniScript: Refresh packages",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "omniscript.pkg.tree",
+        "title": "OmniScript: Show dependency tree",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "omniscript.pkg.publish",
+        "title": "OmniScript: Publish...",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "omniscript.pkg.remove",
+        "title": "OmniScript: Remove dependency",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "omniscript.pkg.init",
+        "title": "OmniScript: New project",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "omniscript.toggleSafetyHints",
+        "title": "OmniScript: Toggle safety hints",
+        "icon": "$(lightbulb)"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "omniscript.runDebug",
+          "when": "omniscript.hasDebugEngine"
+        },
+        {
+          "command": "omniscript.buildDebug",
+          "when": "omniscript.hasDebugEngine"
+        },
+        {
+          "command": "omniscript.pkg.remove",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "omniscript.run",
@@ -313,7 +407,7 @@
         },
         {
           "command": "omniscript.runDebug",
-          "when": "resourceLangId == omniscript",
+          "when": "resourceLangId == omniscript && omniscript.hasDebugEngine",
           "group": "navigation@2"
         },
         {
@@ -338,6 +432,55 @@
           "when": "resourceLangId == omniscript",
           "group": "navigation@10"
         }
+      ],
+      "view/title": [
+        {
+          "command": "omniscript.pkg.add",
+          "when": "view == omniscript.packages",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omniscript.pkg.install",
+          "when": "view == omniscript.packages",
+          "group": "navigation@2"
+        },
+        {
+          "command": "omniscript.pkg.refresh",
+          "when": "view == omniscript.packages",
+          "group": "navigation@3"
+        },
+        {
+          "command": "omniscript.pkg.update",
+          "when": "view == omniscript.packages",
+          "group": "more@1"
+        },
+        {
+          "command": "omniscript.pkg.tree",
+          "when": "view == omniscript.packages",
+          "group": "more@2"
+        },
+        {
+          "command": "omniscript.pkg.publish",
+          "when": "view == omniscript.packages",
+          "group": "more@3"
+        },
+        {
+          "command": "omniscript.pkg.init",
+          "when": "view == omniscript.packages",
+          "group": "more@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "omniscript.pkg.update",
+          "when": "view == omniscript.packages && viewItem == omniDependency",
+          "group": "inline@1"
+        },
+        {
+          "command": "omniscript.pkg.remove",
+          "when": "view == omniscript.packages && viewItem == omniDependency",
+          "group": "inline@2"
+        }
       ]
     },
     "keybindings": [
@@ -349,7 +492,7 @@
       {
         "command": "omniscript.runDebug",
         "key": "ctrl+alt+d",
-        "when": "editorLangId == omniscript"
+        "when": "editorLangId == omniscript && omniscript.hasDebugEngine"
       },
       {
         "command": "omniscript.build",
@@ -534,6 +677,33 @@
             }
           }
         ]
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "omniscript",
+          "title": "OmniScript",
+          "icon": "icons/omniscript-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "omniscript": [
+        {
+          "id": "omniscript.packages",
+          "name": "Packages"
+        },
+        {
+          "id": "omniscript.environment",
+          "name": "Environment"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "omniscript.packages",
+        "contents": "No omni.json in this project.\n[Create a project](command:omniscript.pkg.init)"
       }
     ]
   },
