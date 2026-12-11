@@ -539,6 +539,7 @@ function activate(context) {
 
   // Debugger (client/debug.js): lldb-dap on a `-g` native build.
   require('./sidebar').activate(context, { resolveEngine, engineNotFound, startTask });
+  require('./lenses').activate(context, { entryFor, workspaceFolderFor });
   require('./debug').activate(context, { cfg, resolveEngine, engineNotFound, entryFor, workspaceFolderFor, channel });
 }
 

@@ -240,6 +240,24 @@
             "hints"
           ],
           "description": "Actions shown above `function main`, in this order. runDebug also needs a Debug engine."
+        },
+        "omniscript.codeLensInfo": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "entry",
+              "references",
+              "implementations"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "entry",
+            "references",
+            "implementations"
+          ],
+          "description": "Information shown by code lenses: the entry file of an included file, reference counts, and implementations of interfaces."
         }
       }
     },
