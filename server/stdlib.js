@@ -162,9 +162,21 @@ function receiverType(text, offset, name) {
 // Resolve `name.` to a list of items (module contents or type members).
 function resolveQualifier(index, text, offset, name) {
   const imp = documentImports(text);
+  // `Alias.Type.` (e.g. `Random.Random.`): members of that type, even when Type has the same name as a module
+  const outer = new RegExp('([A-Za-z_]\\w*)\\.' + name + '$').exec(text.slice(Math.max(0, offset - 128), offset));
+  if (outer && imp.aliases.has(outer[1])) {
+    const secs = sectionsForPath(index, imp.aliases.get(outer[1]), outer[1]);
+    if (freeItems(secs).some(it => it.name === name && /^(struct|class|enum)$/.test(it.kind))) {
+      return { items: membersOf(index, name, secs), via: 'type', type: name };
+    }
+  }
   if (imp.aliases.has(name)) {
     const secs = sectionsForPath(index, imp.aliases.get(name), name);
-    if (secs.length) return { items: freeItems(secs), via: 'module' };
+    // A module with a type of its own name (Random, String, ...) also lists that type's members.
+    const free = freeItems(secs);
+    const own = free.some(it => it.name === name && /^(struct|class|enum)$/.test(it.kind))
+      ? membersOf(index, name, secs) : [];
+    if (secs.length) return { items: free.concat(own), via: 'module' };
   }
   const rt = receiverType(text, offset, name);
   if (rt) {

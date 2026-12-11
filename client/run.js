@@ -160,6 +160,7 @@ const MODES = {
   run:        { label: '$(play) Run (JIT)',                         opts: () => ['--execute'] },
   runDebug:   { debug: true, label: '$(debug-alt) Run with --debug (Debug engine, log file in .omniscript/logs)', opts: () => ['--debug', '--execute'] },
   build:      { label: '$(package) Build executable (AOT)',         opts: () => ['--make'] },
+  buildRun:   { thenRun: true, label: '$(run-all) Build and run (AOT)', opts: () => ['--make'] },
   buildDebug: { debug: true, label: '$(bug) Build executable with --debug (log to file)', opts: () => ['--debug', '--make'] },
   dry:        { label: '$(check) Compile only (--dry)',             opts: () => ['--dry', '-o', path.join(require('os').tmpdir(), 'omniscript-lint', 'check.out')] },
   uefi:       { label: '$(vm) Build UEFI + boot in QEMU',           opts: () => ['--target', 'uefi', '--make', '--run', ...uefiTools()] },
@@ -330,11 +331,20 @@ function stopRunning() {
   for (const e of vscode.tasks.taskExecutions) if (e.task.source === 'omniscript') e.terminate();
 }
 
-function startTask(label, exe, args, cwd, env) {
+// Start the built program once the build task succeeds. A failed or stopped build runs nothing.
+function runWhenBuilt(build, exe, cwd) {
+  const sub = vscode.tasks.onDidEndTaskProcess(async e => {
+    if (e.execution !== build) return;
+    sub.dispose();
+    if (e.exitCode === 0) await startTask(`Run: ${path.basename(exe)}`, exe, [], cwd, undefined, false);
+  });
+}
+
+function startTask(label, exe, args, cwd, env, clear = true) {
   const q = s => ({ value: s, quoting: vscode.ShellQuoting.Strong });
   const task = new vscode.Task({ type: 'omniscript' }, vscode.TaskScope.Workspace, label, 'omniscript',
     new vscode.ShellExecution(q(exe), args.map(q), { cwd, env }));
-  task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared, clear: true, focus: false, showReuseMessage: false };
+  task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared, clear, focus: false, showReuseMessage: false };
   return vscode.tasks.executeTask(task);
 }
 
@@ -358,7 +368,7 @@ async function runMode(modeKey) {   // a MODES key, or a mode object { label, op
   // "Run" on a file whose entry is marked `// @lint-args --target uefi` means: build and boot it.
   const eargs = directives(entryText).args;
   const ti = eargs.indexOf('--target');
-  if (modeKey === 'run' && ti >= 0 && eargs[ti + 1] === 'uefi') modeKey = 'uefi';
+  if ((modeKey === 'run' || modeKey === 'buildRun') && ti >= 0 && eargs[ti + 1] === 'uefi') modeKey = 'uefi';
 
   const mode = typeof modeKey === 'object' ? modeKey : MODES[modeKey];
   let eng = resolveEngine(wsRoot);
@@ -382,7 +392,12 @@ async function runMode(modeKey) {   // a MODES key, or a mode object { label, op
   const modeOpts = mode.opts();
   if (mode.android && !(await ensureAndroidTools(eng, cwd, modeOpts))) return;
   const tc = cfg().get('toolchain', '');
-  const args = [...(tc && !modeOpts.includes('--toolchain') ? ['--toolchain', tc] : []), ...cfg().get('runArgs', []), ...modeOpts, fileArg];
+  // Build and run: name the output ourselves so we know which file to start (next to the source, like the engine's default).
+  const outExe = mode.thenRun
+    ? path.join(path.dirname(entry), path.parse(entry).name + (process.platform === 'win32' ? '.exe' : ''))
+    : null;
+  const args = [...(tc && !modeOpts.includes('--toolchain') ? ['--toolchain', tc] : []), ...cfg().get('runArgs', []), ...modeOpts,
+    ...(outExe ? ['-o', outExe] : []), fileArg];
 
   stopRunning();
   const title = `${mode.label.replace(/^\$\([^)]*\)\s*/, '').replace(/ \(.*\)$/, '')}: ${path.basename(entry)}`;
@@ -391,7 +406,8 @@ async function runMode(modeKey) {   // a MODES key, or a mode object { label, op
     const dirArgs = cfg().get('debugLogDir', '') ? ['--log-dir', logDirFor(cwd)] : [];
     await startTask(title, eng.exe, [...dirArgs, ...args], cwd);
   } else {
-    await startTask(title, eng.exe, args.filter(a => a !== '--debug'), cwd, { OMNISCRIPT_ERROR_LOG: errorLogFor(cwd, entry) });
+    const execution = await startTask(title, eng.exe, args.filter(a => a !== '--debug'), cwd, { OMNISCRIPT_ERROR_LOG: errorLogFor(cwd, entry) });
+    if (outExe) runWhenBuilt(execution, outExe, cwd);
   }
 }
 
@@ -448,7 +464,7 @@ function activate(context) {
           const range = new vscode.Range(i, 0, i, 0);
           const mk = (title, key) => new vscode.CodeLens(range, { title, command: 'omniscript.lensRun', arguments: [document.uri, key] });
           if (m[1] === 'efi_main') lenses.push(mk('$(vm) Build UEFI and boot', 'uefi'), mk('$(package) Build UEFI only', 'uefiBuild'));
-          else lenses.push(mk('$(play) Run', 'run'), mk('$(debug-alt) Run with --debug', 'runDebug'), mk('$(check) Check (--dry)', 'dry'),
+          else lenses.push(mk('$(play) Run (JIT)', 'run'), mk('$(package) Build', 'build'), mk('$(run-all) Build and run', 'buildRun'), mk('$(debug-alt) Run with --debug', 'runDebug'), mk('$(check) Check (--dry)', 'dry'),
             new vscode.CodeLens(range, { title: '$(debug) Debug', command: 'omniscript.lensDebug', arguments: [document.uri, 'aot'] }));
         }
         return lenses;

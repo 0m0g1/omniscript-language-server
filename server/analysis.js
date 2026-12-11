@@ -673,8 +673,79 @@ function typeTextAt(code, j) {
   return { text: code.slice(s0, j).map(t => t.text).join(''), end: j };
 }
 
+// The expressions inside `${...}` of a template string are code: lex them too, so variables there resolve,
+// highlight, rename and complete like anywhere else. Each one is wrapped in `(` `)` to keep it separate.
+function templateTokens(t) {
+  const out = [], s = t.text;
+  for (let i = 1; i < s.length - 1; i++) {
+    if (s[i] === '\\') { i++; continue; }
+    if (s[i] !== '$' || s[i + 1] !== '{') continue;
+    let depth = 1, j = i + 2;
+    for (; j < s.length; j++) {
+      if (s[j] === '{') depth++;
+      else if (s[j] === '}' && --depth === 0) break;
+    }
+    if (depth) break;
+    const inner = lex(s.slice(i + 2, j)).tokens.filter(x => x.kind !== 'comment');
+    const count = c => inner.filter(x => x.text === c).length;
+    if (count('(') === count(')') && count('[') === count(']')) {
+      const at = t.start + i + 2, end = t.start + j;
+      out.push({ kind: 'punct', text: '(', start: at - 1, end: at });
+      for (const x of inner) out.push(Object.assign({}, x, { start: x.start + at, end: x.end + at }));
+      out.push({ kind: 'punct', text: ')', start: end, end: end + 1 });
+    }
+    i = j;
+  }
+  return out;
+}
+
+// `let x: T?`, a `x: T?` parameter or field, `let x = y as T?`, `let x = f()` where f returns `T?`.
+function markOptionals(code, decls) {
+  const at = new Map(code.map((t, i) => [t.start, i]));
+  const returns = new Map(); // function name -> T of its `=> T?`
+  for (const d of decls) {
+    if (d.kind !== 'function' && d.kind !== 'method') continue;
+    let i = at.get(d.start), depth = 0;
+    if (i === undefined) continue;
+    for (i++; i < code.length; i++) {
+      const x = code[i].text;
+      if (x === '(') depth++;
+      else if (x === ')' && --depth === 0) break;
+    }
+    const ty = code[i + 1] && code[i + 1].text === '=>' ? typeTextAt(code, i + 2) : null;
+    if (ty && ty.text.endsWith('?')) returns.set(d.name, ty.text.slice(0, -1));
+  }
+  const nameOf = s => s.replace(/<.*>/, '').replace(/[*&\[\]0-9]+$/, '').split('.').pop();
+  for (const d of decls) {
+    if (!['variable', 'constant', 'parameter', 'field'].includes(d.kind)) continue;
+    const i = at.get(d.start);
+    if (i === undefined || !code[i + 1]) continue;
+    let inner = null;
+    if (code[i + 1].text === ':') {
+      const ty = typeTextAt(code, i + 2);
+      if (ty && ty.text.endsWith('?')) inner = ty.text.slice(0, -1);
+    } else if (code[i + 1].text === '=') {
+      let e = i + 2, depth = 0;
+      for (; e < code.length; e++) {
+        const x = code[e].text;
+        if (x === '(' || x === '[' || x === '{') depth++;
+        else if (x === ')' || x === ']' || x === '}') { if (!depth--) break; }
+        else if (!depth && (x === ';' || x === ',')) break;
+      }
+      if (code[e - 1].text === '?' && code[e - 3] && code[e - 3].text === 'as') inner = code[e - 2].text;
+      else if (code[i + 3] && code[i + 3].text === '(' && code[e - 1].text === ')' && returns.has(code[i + 2].text)) inner = returns.get(code[i + 2].text);
+    }
+    if (inner) { d.optional = inner; d.typeName = nameOf(inner); }
+  }
+}
+
 function analyze(text) {
-  const code = lex(text).tokens.filter(t => t.kind !== 'comment');
+  const code = [];
+  for (const t of lex(text).tokens) {
+    if (t.kind === 'comment') continue;
+    code.push(t);
+    if (t.kind === 'template') code.push(...templateTokens(t));
+  }
   const N = text.length;
   const close = new Map(), openOf = new Map();
   {
@@ -1157,6 +1228,7 @@ function analyze(text) {
     d.lambda = L;
     if (!d.typeName || d.typeName === 'function' || d.typeName === 'fn') { d.typeName = L.kind; d.inferredCallable = true; }
   }
+  markOptionals(code, decls);
   return { code, decls, N, openOf, close, lambdas, promises };
 }
 
@@ -1221,9 +1293,11 @@ function chainBefore(a, dotIdx) {
 }
 
 function resolveChain(a, chain, offset) {
-  let types = new Set(), ext = [];
+  let types = new Set(), ext = [], optional = null;
   for (let i = 0; i < chain.length; i++) {
     const nm = chain[i].text;
+    // `x.value.` / `x.valueOr(d).` on a `T?` is a plain T
+    if (optional && (nm === 'value' || nm === 'valueOr')) { optional = null; continue; }
     let cands = [];
     if (i === 0) {
       if (nm === 'this') { const c = enclosingContainer(a, offset); if (c) cands = [c]; }
@@ -1232,6 +1306,7 @@ function resolveChain(a, chain, offset) {
       for (const ty of types) cands = cands.concat(membersOf(a, ty, nm));
     }
     types = new Set(); ext = [];
+    optional = (cands.find(d => d.optional) || {}).optional || null;
     for (const d of cands) {
       if (TYPE_KINDS.has(d.kind)) types.add(d.kind === 'type' && d.typeName ? d.typeName : d.name);
       if (d.importPath && (d.kind === 'module')) ext.push({ path: d.importPath, name: null });
@@ -1239,7 +1314,7 @@ function resolveChain(a, chain, offset) {
     }
     if (!types.size && !ext.length) return null;
   }
-  return { types, ext };
+  return { types, ext, optional };
 }
 
 // definitionAt(text, offset) ->
@@ -1492,7 +1567,7 @@ function memberContextAt(text, offset) {
   const r = resolveChain(a, chain, dot.start);
   if (!r) return null;
   const types = [...r.types];
-  const out = { types, decls: [], externals: r.ext.map(e => ({ path: e.path })) };
+  const out = { types, decls: [], externals: r.ext.map(e => ({ path: e.path })), optional: r.optional };
   const seen = new Set(types);
   let queue = types.slice();
   for (let depth = 0; queue.length && depth < 5; depth++) {
@@ -1522,4 +1597,39 @@ function renameClashes(text, target, newName) {
 }
 
 
-module.exports = { analyze, membersOfTypes, memberContextAt, symbolDecls, renameClashes, resolveToken, definitionAt, refsInText, declSignature, callableSignature, capturedBy, lambdaTypeText, splitSignature, callAt, constructorsOf, globalDecls,  lex, localDiagnostics, safeRegions, safetyDiagnostics, includePaths, directives, findSymbols, docCommentFor, parseEngineOutput, engineToDiagnostics };
+// The `a + "b" + c` expression on `line` that the template string `wanted` stands for: { start, end } or null.
+// Only an exact match (ignoring spaces) counts, so a generic example from the engine never replaces code.
+function concatMatching(line, wanted) {
+  const code = lex(line).tokens.filter(t => t.kind !== 'comment');
+  const squash = s => s.replace(/\s+/g, '');
+  const STOP = new Set([',', ';', '=', ':', '?', '<', '>', '!', '&', '|', '{', '}', '=>']);
+  const edge = (i, step, open, shut) => {
+    let depth = 0;
+    for (; i >= 0 && i < code.length; i += step) {
+      const x = code[i].text;
+      if (open.includes(x)) depth++;
+      else if (shut.includes(x)) { if (!depth) break; depth--; }
+      else if (!depth && (STOP.has(x) || x === 'return')) break;
+    }
+    return i - step;
+  };
+  for (let p = 0; p < code.length; p++) {
+    if (code[p].text !== '+') continue;
+    const a = edge(p - 1, -1, [')', ']'], ['(', '[']), b = edge(p + 1, 1, ['(', '['], [')', ']']);
+    if (a >= p || b <= p) continue;
+    const terms = [[]];
+    let depth = 0;
+    for (const t of code.slice(a, b + 1)) {
+      if (t.text === '(' || t.text === '[') depth++;
+      else if (t.text === ')' || t.text === ']') depth--;
+      if (!depth && t.text === '+') terms.push([]); else terms[terms.length - 1].push(t);
+    }
+    if (terms.some(x => !x.length)) continue;
+    const built = terms.map(x => x.length === 1 && x[0].kind === 'string' && x[0].text[0] === '"'
+      ? x[0].text.slice(1, -1) : '${' + line.slice(x[0].start, x[x.length - 1].end) + '}').join('');
+    if (squash('`' + built + '`') === squash(wanted)) return { start: code[a].start, end: code[b].end };
+  }
+  return null;
+}
+
+module.exports = { concatMatching, analyze, membersOfTypes, memberContextAt, symbolDecls, renameClashes, resolveToken, definitionAt, refsInText, declSignature, callableSignature, capturedBy, lambdaTypeText, splitSignature, callAt, constructorsOf, globalDecls,  lex, localDiagnostics, safeRegions, safetyDiagnostics, includePaths, directives, findSymbols, docCommentFor, parseEngineOutput, engineToDiagnostics };

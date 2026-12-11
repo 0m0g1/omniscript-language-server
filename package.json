@@ -230,6 +230,11 @@
         "icon": "$(package)"
       },
       {
+        "command": "omniscript.buildRun",
+        "title": "OmniScript: Build and run (AOT)",
+        "icon": "$(run-all)"
+      },
+      {
         "command": "omniscript.buildDebug",
         "title": "OmniScript: Build executable with --debug",
         "icon": "$(bug)"

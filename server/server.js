@@ -1034,6 +1034,15 @@ function fixActions({ textDocument, range, context }) {
   const ins = (off, newText) => ({ range: { start: doc.positionAt(off), end: doc.positionAt(off) }, newText });
   const repl = (a, b, newText) => ({ range: { start: doc.positionAt(a), end: doc.positionAt(b) }, newText });
   const locals = context.diagnostics.some(d => d.code) ? analysis.localDiagnostics(text) : [];
+  // The engine's help rewrites a `"text" + number` line as a template string: offer to apply it.
+  for (const d of context.diagnostics) {
+    const m = /Use a template string: (`(?:[^`\\\n]|\\.)*`)/.exec(d.message);
+    if (!m || d.range.start.line !== d.range.end.line) continue;
+    const from = doc.offsetAt({ line: d.range.start.line, character: 0 });
+    const line = text.slice(from, doc.offsetAt({ line: d.range.start.line + 1, character: 0 }));
+    const hit = analysis.concatMatching(line, m[1]);
+    if (hit) edit('Use a template string: ' + m[1], d, [repl(from + hit.start, from + hit.end, m[1])], true);
+  }
   for (const d of context.diagnostics) {
     if (!d.code) continue;
     const pd = locals.find(p => p.code === d.code && p.start === doc.offsetAt(d.range.start));
@@ -1190,6 +1199,14 @@ connection.onCompletion(({ textDocument, position }) => {
       const docs = analysis.docCommentFor(t, d.declStart);
       out.push({ label: d.name, kind: { method: 2, field: 5, enumMember: 20, function: 3, constant: 21, variable: 6 }[d.kind] || 5,
         detail: analysis.declSignature(t, d), documentation: docs ? { kind: 'markdown', value: docs } : undefined });
+    }
+    // `T?` has `.value` and `.valueOr(d)` (and T's own members, listed above)
+    if (mc.optional) {
+      const T = mc.optional;
+      out.unshift({ label: 'value', kind: 10, detail: `value: ${T}`, sortText: '!1',
+        documentation: 'The value inside. Reads as 0 when empty, so check `!= null` first.' },
+      { label: 'valueOr', kind: 2, detail: `valueOr(fallback: ${T}) => ${T}`, sortText: '!2',
+        documentation: 'The value, or `fallback` when empty. Same as `??`.' });
     }
     if (out.length) return out;
   }
