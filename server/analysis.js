@@ -739,6 +739,22 @@ function markOptionals(code, decls) {
   }
 }
 
+// Operator overloads: `can <op> (params) => ret { }`. The lexer gives one token per character (`+=` is `+` `=`),
+// so an operator is the longest listed spelling made of adjacent tokens starting at code[j].
+const OPERATORS = ['<<=', '>>=', '[]=', '==', '!=', '<=', '>=', '<<', '>>', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '[]',
+  '+', '-', '*', '/', '%', '<', '>', '&', '|', '^', '!', '~'];
+function opMatch(code, j) {
+  for (const op of OPERATORS) {
+    let ok = true;
+    for (let q = 0; q < op.length && ok; q++) {
+      const t = code[j + q];
+      ok = !!t && t.kind === 'punct' && t.text === op[q] && (q === 0 || code[j + q - 1].end === t.start);
+    }
+    if (ok) return { op, n: op.length };
+  }
+  return null;
+}
+
 function analyze(text) {
   const code = [];
   for (const t of lex(text).tokens) {
@@ -850,6 +866,20 @@ function analyze(text) {
   }
   const hookInfo = h => ({ kind: 'method', hook: h.implicit ? 'implicit-as' : 'as', hookTarget: h.target,
     displayName: 'operator ' + (h.implicit ? 'implicit ' : '') + 'as ' + h.target });
+  // number of top-level parameters of the list opening at code[po]: unary vs binary is decided by this
+  function arityOf(po) {
+    const pc = close.get(po);
+    if (pc === po + 1) return 0;
+    let n = 1, depth = 0;
+    for (let i = po + 1; i < pc; i++) {
+      const x = code[i].text;
+      if (x === '(' || x === '[' || x === '{') depth++;
+      else if (x === ')' || x === ']' || x === '}') depth--;
+      else if (x === ',' && !depth) n++;
+    }
+    return n;
+  }
+  const opInfo = (op, po) => ({ kind: 'method', hook: 'op', hookTarget: op, displayName: 'operator ' + op, arity: arityOf(po) });
   function typeParams(j, d, scopeEnd) {
     if (!code[j] || code[j].text !== '<') return j;
     const e = skipAngles(j);
@@ -966,6 +996,22 @@ function analyze(text) {
     if (t.kind !== 'ident' || consumed.has(k)) continue;
     const prev = code[k - 1];
 
+    // ---- free-form operator:  Type can <op> (params) => ret { }   (also `Mod.Type can ...`)
+    if (code[k + 1] && code[k + 1].kind === 'ident' && code[k + 1].text === 'can' && code[k + 2] && code[k + 2].kind === 'punct') {
+      const o = opMatch(code, k + 2), po = o ? k + 2 + o.n : -1;
+      let cs = k;
+      while (code[cs - 1] && code[cs - 1].text === '.' && code[cs - 2] && code[cs - 2].kind === 'ident') cs -= 2;
+      if (o && code[po] && code[po].text === '(' && close.has(po) && (!code[cs - 1] || ['}', ';', '{', ']'].includes(code[cs - 1].text))) {
+        const first = code[k + 2], last = code[k + 1 + o.n];
+        const bo = bodyOpenFrom(po);
+        const bs = bo >= 0 ? code[bo].start : first.start, be = bo >= 0 ? endOf(bo) : last.end;
+        decls.push(Object.assign(opInfo(o.op, po), { name: o.op, start: first.start, end: last.end, declStart: code[cs].start, member: true, container: t.text,
+          containerStart: bs, containerEnd: be, scopeStart: bs, scopeEnd: be, freeForm: true }));
+        declareParams(po, close.get(po), be);
+        continue;
+      }
+    }
+
     // ---- free-form:  Type can [implicit] as T { }   |   Type can I, J;   (also `Mod.Type can ...`)
     if (code[k + 1] && code[k + 1].kind === 'ident' && code[k + 1].text === 'can' && !(code[k + 2] && code[k + 2].kind === 'punct')) {
       let cs = k;
@@ -999,6 +1045,13 @@ function analyze(text) {
         place(Object.assign(hookInfo(h), { declStart: t.start }), asTok);
         const bo = bodyOpenFrom(h.end);
         if (code[h.end] && code[h.end].text === '(' && close.has(h.end)) declareParams(h.end, close.get(h.end), bo >= 0 ? endOf(bo) : code[close.get(h.end)].end);
+        continue;
+      }
+      const o = opMatch(code, k + 1), po = o ? k + 1 + o.n : -1;
+      if (o && code[po] && code[po].text === '(' && close.has(po)) {
+        place(Object.assign(opInfo(o.op, po), { declStart: t.start }), { text: o.op, start: code[k + 1].start, end: code[k + o.n].end });
+        const bo = bodyOpenFrom(po);
+        declareParams(po, close.get(po), bo >= 0 ? endOf(bo) : code[close.get(po)].end);
         continue;
       }
     }
@@ -1069,7 +1122,12 @@ function analyze(text) {
       consumed.add(fnNameIdx);
       // declaration text starts at the first modifier (`public static virtual ...`) so hover and /// docs include them
       let m0 = k;
-      while (code[m0 - 1] && code[m0 - 1].kind === 'ident' && MODS.has(code[m0 - 1].text)) m0--;
+      for (;;) {
+        const pv = code[m0 - 1];
+        if (pv && pv.kind === 'ident' && MODS.has(pv.text)) m0--;
+        else if (pv && pv.kind === 'string' && code[m0 - 2] && code[m0 - 2].text === 'extern') m0 -= 2;   // extern "C" function f() { }
+        else break;
+      }
       const d = place({ kind: top() && top().container ? 'method' : 'function', declStart: code[m0].start, mods: m0 < k ? code.slice(m0, k).map(x => x.text) : [] }, nm);
       let j = fnNameIdx + 1;
       // locate params first so we know the body
@@ -1362,10 +1420,106 @@ function resolveToken(a, idx, offset) {
   return res;
 }
 
+// Overloads `can <op>` of a type (and of its bases); with several, the ones whose parameter count fits.
+function opHooksOf(a, tyName, op, arity, depth) {
+  let out = a.decls.filter(d => d.hook === 'op' && d.member && d.container === tyName && d.hookTarget === op);
+  const fit = out.filter(d => d.arity === arity);
+  if (fit.length) out = fit;
+  if (out.length || depth > 5) return out;
+  for (const ty of a.decls) {
+    if (ty.name === tyName && ty.base && TYPE_KINDS.has(ty.kind)) out = out.concat(opHooksOf(a, ty.base, op, arity, depth + 1));
+  }
+  return out;
+}
+
+function chainAfter(a, j) {
+  const names = [];
+  if (!a.code[j] || a.code[j].kind !== 'ident') return names;
+  names.push(a.code[j]);
+  while (a.code[j + 1] && (a.code[j + 1].text === '.' || a.code[j + 1].text === '->') && a.code[j + 2] && a.code[j + 2].kind === 'ident') { j += 2; names.push(a.code[j]); }
+  return names;
+}
+
+const BUILTIN_TYPE = /^(?:[iu](?:8|16|32|64)|f(?:32|64)|int|uint|bool|char|void|usize|isize|byte|string)$/;
+const OP_CHARS = new Set([...'+-*/%<>=!&|^~']);
+const NOT_OPERAND = new Set(['return', 'case', 'else', 'in', 'throw', 'new', 'delete', 'sizeof', 'typeof', 'await', 'yield', 'do']);
+const endsOperand = t => !!t && (t.kind === 'number' || t.kind === 'string' || t.kind === 'template' || t.text === ')' || t.text === ']' ||
+  (t.kind === 'ident' && !NOT_OPERAND.has(t.text)));
+
+// The operator under the cursor (`a + b`, `a[i]`, `a[i] = v`, `a += 1`, `!a`, `a++`) -> the matching `can <op>`
+// of the operand's type, in the same shape as resolveToken (member + types + hookTarget so the server can search other files).
+// A click on the right half of a character gives the offset at its end, so both edges of a token count;
+// of the tokens touching the offset, the first one that is an overloaded operator wins.
+function operatorUseAt(a, offset) {
+  let fallback = null;
+  for (let c = 0; c < a.code.length; c++) {
+    const t = a.code[c];
+    if (t.start > offset) break;
+    if (t.kind !== 'punct' || t.end < offset) continue;
+    const r = operatorUseOne(a, c);
+    if (r && r.targets.length) return r;
+    fallback = fallback || r;
+  }
+  return fallback;
+}
+
+function operatorUseOne(a, c) {
+  const code = a.code;
+  const tk = code[c];
+  let op, arity, chain, span;
+  if (tk.text === '[' || tk.text === ']') {
+    const open = tk.text === '[' ? c : a.openOf.get(c), shut = tk.text === ']' ? c : a.close.get(c);
+    if (open === undefined || shut === undefined || code[open].text !== '[' || !endsOperand(code[open - 1])) return null;
+    const nx = code[shut + 1], nn = code[shut + 2];
+    const assign = !!nx && nx.kind === 'punct' && (
+      (nx.text === '=' && !(nn && nn.text === '=' && nn.start === nx.end)) ||
+      ('+-*/%&|^'.includes(nx.text) && !!nn && nn.text === '=' && nn.start === nx.end));
+    op = assign ? '[]=' : '[]';
+    arity = assign ? 2 : 1;
+    chain = chainBefore(a, open);
+    span = { start: code[open].start, end: code[shut].end };
+  } else {
+    if (!OP_CHARS.has(tk.text)) return null;
+    let rs = c, re = c;
+    while (rs > 0 && OP_CHARS.has(code[rs - 1].text) && code[rs - 1].end === code[rs].start) rs--;
+    while (re + 1 < code.length && OP_CHARS.has(code[re + 1].text) && code[re].end === code[re + 1].start) re++;
+    let i = rs, hit = null;
+    while (i <= re) {
+      const m = opMatch(code, i);
+      if (!m) { i++; continue; }
+      if (c >= i && c < i + m.n) { hit = { i, n: m.n, op: m.op }; break; }
+      i += m.n;
+    }
+    if (!hit || hit.op === '[]' || hit.op === '[]=') return null;
+    op = hit.op;
+    const before = endsOperand(code[hit.i - 1]);
+    let left = true;
+    if (op === '!' || op === '~') { if (before) return null; left = false; arity = 0; }
+    else if (op === '++' || op === '--') { left = before; arity = 0; }
+    else if ((op === '+' || op === '-') && !before) { left = false; arity = 0; }
+    else { if (!before) return null; arity = 1; }
+    chain = left ? chainBefore(a, hit.i) : chainAfter(a, hit.i + hit.n);
+    span = { start: code[hit.i].start, end: code[hit.i + hit.n - 1].end };
+  }
+  if (!chain.length) return null;
+  const r = resolveChain(a, chain, tk.start);
+  if (r) r.types = new Set([...r.types].filter(ty => !BUILTIN_TYPE.test(ty)));   // built-in `a + b` has no overload to find
+  if (!r || !r.types.size) return null;
+  let key = op === '!=' ? '==' : op;   // `!=` is derived from `==`
+  let targets = [];
+  for (const ty of r.types) targets = targets.concat(opHooksOf(a, ty, key, arity, 0));
+  if (!targets.length && key === '[]=') {   // a write through a type that only has `can []`
+    key = '[]'; arity = 1;
+    for (const ty of r.types) targets = targets.concat(opHooksOf(a, ty, key, arity, 0));
+  }
+  return { name: key, tok: Object.assign({ kind: 'punct', text: op }, span), targets, externals: [], unresolved: !targets.length, member: true,
+    types: [...r.types], hookTarget: key, arity, operator: true, capturedBy: null };
+}
+
 function definitionAt(text, offset) {
   const a = analyze(text);
   const idx = a.code.findIndex(t => t.kind === 'ident' && offset >= t.start && offset <= t.end);
-  if (idx < 0) return null;
+  if (idx < 0) return operatorUseAt(a, offset);
   const res = resolveToken(a, idx, offset);
   res.capturedBy = capturedBy(a, res.tok.start, res.targets[0]); // lambda that captures this variable, or null
   return res;
@@ -1632,4 +1786,12 @@ function concatMatching(line, wanted) {
   return null;
 }
 
-module.exports = { concatMatching, analyze, membersOfTypes, memberContextAt, symbolDecls, renameClashes, resolveToken, definitionAt, refsInText, declSignature, callableSignature, capturedBy, lambdaTypeText, splitSignature, callAt, constructorsOf, globalDecls,  lex, localDiagnostics, safeRegions, safetyDiagnostics, includePaths, directives, findSymbols, docCommentFor, parseEngineOutput, engineToDiagnostics };
+// `Alias.name` uses in a file, for the aliases a module was imported under (the import may be in the entry file).
+function aliasRefs(text, name, aliases) {
+  const code = analyze(text).code;
+  return code.filter((t, i) => t.kind === 'ident' && t.text === name && i >= 2 && code[i - 1].text === '.' &&
+    aliases.has(code[i - 2].text) && !(code[i - 3] && code[i - 3].text === '.'))
+    .map(t => ({ start: t.start, end: t.end, isDecl: false }));
+}
+
+module.exports = { aliasRefs, concatMatching, analyze, membersOfTypes, memberContextAt, symbolDecls, renameClashes, resolveToken, definitionAt, refsInText, declSignature, callableSignature, capturedBy, lambdaTypeText, splitSignature, callAt, constructorsOf, globalDecls,  lex, localDiagnostics, safeRegions, safetyDiagnostics, includePaths, directives, findSymbols, docCommentFor, parseEngineOutput, engineToDiagnostics };

@@ -4,6 +4,7 @@
   "description": "OmniScript language support: highlighting, diagnostics, completion, hover, signature help, references, rename, workspace symbols, semantic tokens, run lenses, outline and path links",
   "version": "0.6.0",
   "publisher": "0m0g1",
+  "icon": "icons/omniscript-icon.png",
   "engines": {
     "vscode": "^1.82.0"
   },
@@ -24,7 +25,11 @@
         "extensions": [
           ".os"
         ],
-        "configuration": "./client/language-configuration.json"
+        "configuration": "./client/language-configuration.json",
+        "icon": {
+          "light": "./icons/omniscript-file.svg",
+          "dark": "./icons/omniscript-file-dark.svg"
+        }
       }
     ],
     "grammars": [
@@ -121,6 +126,16 @@
           "type": "string",
           "default": "",
           "description": "Passed as --toolchain <folder> (UEFI: the folder with lld-link; Android: the NDK root). Leave empty to use the engine's own search (--setup android installs a bundled NDK; ANDROID_NDK_HOME also works)."
+        },
+        "omniscript.androidPackage": {
+          "type": "string",
+          "default": "",
+          "description": "Application id for Android builds (--package), e.g. com.example.game. Empty = the engine's default (com.omniscript.<file name>)."
+        },
+        "omniscript.androidAppName": {
+          "type": "string",
+          "default": "",
+          "description": "Name shown under the app icon on the phone (--app-name). Empty = the file name."
         },
         "omniscript.qemuPath": {
           "type": "string",
@@ -227,6 +242,8 @@
               "safety",
               "hints",
               "runDebug",
+              "androidRun",
+              "androidBuild",
               "dry",
               "debug"
             ]
@@ -236,10 +253,12 @@
             "run",
             "build",
             "buildRun",
+            "runDebug",
+            "androidRun",
             "safety",
             "hints"
           ],
-          "description": "Actions shown above `function main`, in this order. runDebug also needs a Debug engine."
+          "description": "Actions shown above `function main`, in this order. runDebug is only shown when a Debug engine exists; androidRun and androidBuild only for programs that import Canvas, Ui, App or OpenGL (or carry `// @lint-args --target android`)."
         },
         "omniscript.codeLensInfo": {
           "type": "array",
@@ -247,17 +266,18 @@
             "type": "string",
             "enum": [
               "entry",
-              "references",
-              "implementations"
+              "importedBy",
+              "implementations",
+              "references"
             ]
           },
           "uniqueItems": true,
           "default": [
             "entry",
-            "references",
+            "importedBy",
             "implementations"
           ],
-          "description": "Information shown by code lenses: the entry file of an included file, reference counts, and implementations of interfaces."
+          "description": "Information shown by code lenses: the entry file of an included file, who imports a file, implementations of interfaces, and reference counts (off by default)."
         }
       }
     },
@@ -311,6 +331,16 @@
         "command": "omniscript.setup",
         "title": "OmniScript: Set up target tools (Android, Linux)...",
         "icon": "$(tools)"
+      },
+      {
+        "command": "omniscript.androidRun",
+        "title": "OmniScript: Run on Android phone (build APK, install, start)",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "omniscript.androidBuild",
+        "title": "OmniScript: Build Android APK",
+        "icon": "$(device-mobile)"
       },
       {
         "command": "omniscript.uefi",
@@ -392,6 +422,11 @@
         "icon": "$(trash)"
       },
       {
+        "command": "omniscript.newGuiApp",
+        "title": "OmniScript: New GUI app",
+        "icon": "$(window)"
+      },
+      {
         "command": "omniscript.pkg.init",
         "title": "OmniScript: New project",
         "icon": "$(new-folder)"
@@ -400,6 +435,36 @@
         "command": "omniscript.toggleSafetyHints",
         "title": "OmniScript: Toggle safety hints",
         "icon": "$(lightbulb)"
+      },
+      {
+        "command": "omniscript.feedback.bug",
+        "title": "OmniScript: Report a bug",
+        "icon": "$(bug)"
+      },
+      {
+        "command": "omniscript.feedback.suggestion",
+        "title": "OmniScript: Suggest a feature",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "omniscript.feedback.feedback",
+        "title": "OmniScript: Send feedback",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "omniscript.feedback.copy",
+        "title": "OmniScript: Copy diagnostic info",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "omniscript.feedback.docs",
+        "title": "OmniScript: Open documentation",
+        "icon": "$(book)"
+      },
+      {
+        "command": "omniscript.feedback.issues",
+        "title": "OmniScript: Browse open issues",
+        "icon": "$(issues)"
       }
     ],
     "menus": {
@@ -452,6 +517,16 @@
         }
       ],
       "view/title": [
+        {
+          "command": "omniscript.newGuiApp",
+          "when": "view == omniscript.environment",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omniscript.newGuiApp",
+          "when": "view == omniscript.packages",
+          "group": "more@0"
+        },
         {
           "command": "omniscript.pkg.add",
           "when": "view == omniscript.packages",
@@ -715,6 +790,10 @@
         {
           "id": "omniscript.environment",
           "name": "Environment"
+        },
+        {
+          "id": "omniscript.help",
+          "name": "Help and feedback"
         }
       ]
     },
@@ -741,5 +820,8 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/0m0g1/omniscript/issues"
+  }
 }

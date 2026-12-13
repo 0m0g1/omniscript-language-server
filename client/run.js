@@ -183,9 +183,27 @@ const MODES = {
   buildDebug: { debug: true, label: '$(bug) Build executable with --debug (log to file)', opts: () => ['--debug', '--make'] },
   dry:        { label: '$(check) Compile only (--dry)',             opts: () => ['--dry', '-o', path.join(require('os').tmpdir(), 'omniscript-lint', 'check.out')] },
   uefi:       { label: '$(vm) Build UEFI + boot in QEMU',           opts: () => ['--target', 'uefi', '--make', '--run', ...uefiTools()] },
+  androidBuild: { android: true, label: '$(device-mobile) Build Android APK', opts: () => ['--target', 'android', ...androidOpts()] },
+  androidRun:   { android: true, label: '$(device-mobile) Run on Android phone', opts: () => ['--target', 'android', '--run', ...androidOpts()] },
   uefiBuild:  { label: '$(vm) Build UEFI only',                     opts: () => ['--target', 'uefi', '--make', ...uefiTools()] },
   watch:      { label: '$(sync) Run and restart on change (--watch)', opts: () => ['--watch'] }
 };
+
+// `--target android` builds a debug-signed APK (build/android/<name>.apk next to the source); `--run` also installs and starts it
+// on a connected phone with USB debugging (adb) and prints the app's log. --package / --app-name are optional.
+function androidOpts() {
+  const c = cfg();
+  const out = [];
+  if (c.get('androidPackage')) out.push('--package', c.get('androidPackage'));
+  if (c.get('androidAppName')) out.push('--app-name', c.get('androidAppName'));
+  return out;
+}
+
+// Show the Android lenses only for programs that can be an Android app: a Canvas/App/GUI program, or an entry marked `@lint-args --target android`.
+function looksAndroid(text) {
+  if (/^\s*\/\/\s*@lint-args\b[^\n]*--target\s+android\b/m.test(text)) return true;
+  return /standard\/1\/(?:Canvas|App|OpenGL|Ui)\.os|platform\/android/.test(text);
+}
 
 function uefiTools() {
   const c = cfg();
@@ -203,7 +221,7 @@ const TARGET_OS = [
   { os: 'windows', label: 'Windows',  detail: 'executable' },
   { os: 'macos',   label: 'macOS',    detail: 'build only' },
   { os: 'freebsd', label: 'FreeBSD',  detail: 'build only' },
-  { os: 'android', label: 'Android',  detail: 'shared library (.so) linked with the NDK; needs the NDK (see "Set up target tools")', needsNdk: true },
+  { os: 'android', label: 'Android',  detail: 'debug-signed APK (build/android/<name>.apk); needs the Android tools (see "Set up target tools"); Run installs it on a connected phone', needsNdk: true },
   { os: 'ios',     label: 'iOS',      detail: 'build only' },
   { os: 'wasm',    label: 'WebAssembly', detail: '.wasm module; run it in a browser or runtime' },
   { os: 'uefi',    label: 'UEFI application', detail: 'needs lld-link (--toolchain); the only target that can boot (QEMU)' }
@@ -388,6 +406,7 @@ async function runMode(modeKey) {   // a MODES key, or a mode object { label, op
   const eargs = directives(entryText).args;
   const ti = eargs.indexOf('--target');
   if ((modeKey === 'run' || modeKey === 'buildRun') && ti >= 0 && eargs[ti + 1] === 'uefi') modeKey = 'uefi';
+  else if ((modeKey === 'run' || modeKey === 'buildRun') && ti >= 0 && eargs[ti + 1] === 'android') modeKey = 'androidRun';
 
   const mode = typeof modeKey === 'object' ? modeKey : MODES[modeKey];
   let eng = resolveEngine(wsRoot);
@@ -481,7 +500,7 @@ function activate(context) {
       provideCodeLenses(document) {
         if (!cfg().get('codeLens', true)) return [];
         const lenses = [];
-        const re = /^\s*(?:(?:public|private|export|extern|safe|async|inline|noexcept)\s+)*function\s+(main|efi_main)\s*\(/;
+        const re = /^\s*(?:(?:public|private|export|extern(?:\s+"[^"]*")?|safe|async|inline|noexcept)\s+)*function\s+(main|efi_main)\s*\(/;
         for (let i = 0; i < document.lineCount; i++) {
           const m = re.exec(document.lineAt(i).text);
           if (!m) continue;
@@ -497,10 +516,12 @@ function activate(context) {
               safety: mk('$(shield) Safety check', 'safety'),
               hints: new vscode.CodeLens(range, { title: `$(lightbulb) Hints: ${hints ? 'on' : 'off'}`, command: 'omniscript.toggleSafetyHints' }),
               runDebug: hasDebugEngine(document) ? mk('$(debug-alt) Run with --debug', 'runDebug') : null,
+              androidRun: looksAndroid(document.getText()) ? mk('$(device-mobile) Run on Android', 'androidRun') : null,
+              androidBuild: looksAndroid(document.getText()) ? mk('$(device-mobile) Build APK', 'androidBuild') : null,
               dry: mk('$(check) Check (--dry)', 'dry'),
               debug: new vscode.CodeLens(range, { title: '$(debug) Debug', command: 'omniscript.lensDebug', arguments: [document.uri, 'aot'] })
             };
-            for (const key of cfg().get('codeLensActions', ['run', 'build', 'buildRun', 'safety', 'hints'])) if (all[key]) lenses.push(all[key]);
+            for (const key of cfg().get('codeLensActions', ['run', 'build', 'buildRun', 'runDebug', 'androidRun', 'safety', 'hints'])) if (all[key]) lenses.push(all[key]);
           }
         }
         return lenses;
@@ -539,6 +560,8 @@ function activate(context) {
 
   // Debugger (client/debug.js): lldb-dap on a `-g` native build.
   require('./sidebar').activate(context, { resolveEngine, engineNotFound, startTask });
+  require('./feedback').activate(context);
+  require('./templates').activate(context);
   require('./lenses').activate(context, { entryFor, workspaceFolderFor });
   require('./debug').activate(context, { cfg, resolveEngine, engineNotFound, entryFor, workspaceFolderFor, channel });
 }

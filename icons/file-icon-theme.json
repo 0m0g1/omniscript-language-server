@@ -1,23 +1,12 @@
 {
   "iconDefinitions": {
-    "omniscript": {
-      "iconPath": "./omniscript-icon.png"
-    }
+    "omniscript": { "iconPath": "./omniscript-file-dark.svg" },
+    "omniscript-light": { "iconPath": "./omniscript-file.svg" }
   },
-  "fileExtensions": {
-    "os": "omniscript"
-  },
-  "languageIds": {
-    "omniscript": "omniscript"
-  },
+  "fileExtensions": { "os": "omniscript" },
+  "languageIds": { "omniscript": "omniscript" },
   "light": {
-    "fileExtensions": {
-      "os": "omniscript"
-    }
-  },
-  "dark": {
-    "fileExtensions": {
-      "os": "omniscript"
-    }
+    "fileExtensions": { "os": "omniscript-light" },
+    "languageIds": { "omniscript": "omniscript-light" }
   }
 }

@@ -520,6 +520,24 @@ function declsFor(docPath, text, res) {
   // 3. not in this file: the include graph. With a known receiver type only members of that type count;
   //    if nothing matches, fall back to any member of that name (also in this file).
   const files = visibleFiles(docPath, text);
+  // Members of a type from an imported module (`module R = import ...`; `r.range()`): follow imports two levels deep.
+  if (res.member) {
+    let layer = files.slice();
+    for (let depth = 0; depth < 2; depth++) {
+      const next = [];
+      for (const f of layer) {
+        const ft = sameFile(f, docPath) ? text : textOf(f);
+        if (ft == null || !ft.includes('import')) continue;
+        const imp = stdlib.documentImports(ft);
+        for (const p of [...imp.aliases.values(), ...imp.flat]) {
+          const r = resolveFile(p, f);
+          if (r && !files.some(x => sameFile(x, r)) && !next.some(x => sameFile(x, r))) next.push(r);
+        }
+      }
+      files.push(...next);
+      layer = next;
+    }
+  }
   const scan = strict => {
     const found = [];
     for (const file of files) {
@@ -530,6 +548,7 @@ function declsFor(docPath, text, res) {
       let hits = analysis.globalDecls(t, res.name).filter(h => res.member ? h.member : !h.member);
       if (strict && res.types && res.types.length) hits = hits.filter(h => res.types.includes(h.container));
       if (res.hookTarget) hits = hits.filter(h => h.hook && h.hookTarget === res.hookTarget);
+      if (res.arity != null && hits.some(h => h.arity === res.arity)) hits = hits.filter(h => h.arity === res.arity);
       hits.forEach(d => found.push({ file, text: t, d }));
       if (found.length && !res.member) break;
     }
@@ -631,7 +650,9 @@ function hoverBlock(docPath, f, capturedBy, docText) {
       : `\n\n_${L.kind}${f.d.annotText ? '' : ' (inferred)'}: captures nothing_`;
   }
   if (capturedBy && sameFile(f.file, docPath)) note += '\n\n_captured by reference in a closure_';
-  if (f.d.hook) note += f.d.hook === 'implicit-as'
+  if ((f.d.kind === 'function' || f.d.kind === 'method') && (f.d.mods || []).includes('extern')) note += '\n\n_`extern "C"`: C linkage, the symbol is exported as `' + f.d.name + '` (not mangled)_';
+  if (f.d.hook === 'op') note += '\n\n_operator overload: used by `' + (f.d.hookTarget === '[]' || f.d.hookTarget === '[]=' ? 'a[i]' : f.d.arity === 0 ? f.d.hookTarget + 'a' : 'a ' + f.d.hookTarget + ' b') + '`_';
+  else if (f.d.hook) note += f.d.hook === 'implicit-as'
     ? '\n\n_implicit conversion hook: used by `x as ' + f.d.hookTarget + '` and where the compiler converts implicitly_'
     : '\n\n_explicit conversion hook: used by `x as ' + f.d.hookTarget + '`_';
   else if (docText != null) note += implementsNote(docPath, docText, f.d);
@@ -838,6 +859,22 @@ function lspDoc(file, text) {
 }
 
 // -> { name, tok, targets: [{file,text,d}], items: [{file,text,start,end,isDecl}] } or null
+// Workspace files that `import` this file: [{ file, alias }] (alias null for `import * from` / `import { } from`).
+function importersOf(target) {
+  const out = [];
+  for (const f of workspaceOsFiles()) {
+    const t = textOf(f);
+    if (t == null || !t.includes('import')) continue;
+    const imp = stdlib.documentImports(t);
+    const hits = [...imp.aliases, ...imp.flat.map(p => [null, p])];
+    for (const [alias, p] of hits) {
+      const r = resolveFile(p, f);
+      if (r && sameFile(r, target)) out.push({ file: f, alias });
+    }
+  }
+  return out;
+}
+
 function collectRefs(doc, offset, onlyThisFile) {
   if (!doc.uri.startsWith('file:')) return null;
   const docPath = fileURLToPath(doc.uri);
@@ -852,13 +889,32 @@ function collectRefs(doc, offset, onlyThisFile) {
   const files = onlyThisFile ? [docPath] : visibleFiles(docPath, text).slice();
   if (!onlyThisFile) for (const t of targets) if (!files.some(f => sameFile(f, t.file))) files.push(t.file);
 
+  // Files that import the declaring file, with everything they include, use it too.
+  const aliasesIn = new Map();   // lower-case path -> aliases to match as `Alias.name`
+  if (!onlyThisFile) for (const tg of targets) {
+    if (!(tg.d.global || tg.d.member)) continue;
+    for (const imp of importersOf(tg.file)) {
+      for (const f of visibleFiles(imp.file, textOf(imp.file) || '')) {
+        if (!files.some(x => sameFile(x, f))) files.push(f);
+        if (!imp.alias || !tg.d.global) continue;
+        const key = path.resolve(f).toLowerCase();
+        if (!aliasesIn.has(key)) aliasesIn.set(key, new Set());
+        aliasesIn.get(key).add(imp.alias);
+      }
+    }
+  }
+
   const items = [];
   for (const file of files) {
     const t = sameFile(file, docPath) ? text : textOf(file);
     if (t == null) continue;
+    const aliases = aliasesIn.get(path.resolve(file).toLowerCase());
+    const qualified = aliases ? analysis.aliasRefs(t, res.name, aliases) : [];
     const own = targets.filter(x => sameFile(x.file, file)).map(x => x.d);
     const others = targets.filter(x => !sameFile(x.file, file)).map(x => x.d);
-    for (const r of analysis.refsInText(t, res.name, own, others)) items.push({ file, text: t, ...r });
+    const found = analysis.refsInText(t, res.name, own, others);
+    for (const r of qualified) if (!found.some(x => x.start === r.start)) found.push(r);
+    for (const r of found) items.push({ file, text: t, ...r });
   }
   return { name: res.name, tok: res.tok, targets, items };
 }
@@ -1281,6 +1337,23 @@ connection.onCompletion(({ textDocument, position }) => {
       }));
     }
 
+    // `module Ran|`: complete the library module in place. Adding an import line above as well
+    // would leave two copies, one of them the half-typed statement.
+    const md = /^(\s*(?:public\s+)?module\s+)(\w*)$/.exec(linePrefix);
+    if (md) {
+      const known = doc.uri.startsWith('file:') ? knownImports(fileURLToPath(doc.uri), text) : { aliases: new Set(), paths: new Set() };
+      const eol = text.indexOf('\n', off);
+      const restOfLine = text.slice(off, eol === -1 ? text.length : eol);
+      const whole = !/\S/.test(restOfLine);   // nothing after the cursor: write the whole statement
+      const start = { line: position.line, character: position.character - md[2].length };
+      return stdlib.importCandidates(stdIndex, known).map(cand => ({
+        label: cand.alias, kind: 9, detail: `module ${cand.alias} = import "${cand.path}"`,
+        documentation: cand.summary ? { kind: 'markdown', value: cand.summary } : undefined,
+        filterText: cand.alias,
+        textEdit: { range: { start, end: position }, newText: whole ? `${cand.alias} = import "${cand.path}";` : cand.alias }
+      }));
+    }
+
     // qualifier.  -> module contents or type members
     const q = /([A-Za-z_]\w*)\.(\w*)$/.exec(linePrefix);
     if (q) {
@@ -1305,7 +1378,8 @@ connection.onCompletion(({ textDocument, position }) => {
     const text = doc.getText();
     for (const alias of stdlib.documentImports(text).aliases.keys()) items.push({ label: alias, kind: 9, detail: 'module' });
     for (const it of stdlib.unqualifiedItems(stdIndex, text)) items.push(stdItem(it));
-    if (doc.uri.startsWith('file:') && settings.autoImport !== false) {
+    const lineBefore = text.slice(text.lastIndexOf('\n', doc.offsetAt(position) - 1) + 1, doc.offsetAt(position));
+    if (doc.uri.startsWith('file:') && settings.autoImport !== false && !/^\s*(?:public\s+)?module\b/.test(lineBefore)) {
       const docPath = fileURLToPath(doc.uri);
       for (const cand of stdlib.importCandidates(stdIndex, knownImports(docPath, text))) {
         const edit = importEdit(doc, docPath, cand);

@@ -120,6 +120,8 @@ function findDebugEngine(opts = {}) {
     const p = path.isAbsolute(opts.setting) ? opts.setting : path.resolve(workspaceRoot, opts.setting);
     if (isFile(p)) return p;
   }
+  // The engine in use is already a Debug build (e.g. it is the default one): that is the debug engine.
+  if (opts.engineExe && path.isAbsolute(opts.engineExe) && isDebugBuild(opts.engineExe) && isFile(opts.engineExe)) return opts.engineExe;
   if (opts.engineExe && path.isAbsolute(opts.engineExe)) {
     const relDir = path.dirname(opts.engineExe);
     const parent = path.dirname(relDir);
