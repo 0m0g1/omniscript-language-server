@@ -333,6 +333,14 @@
         "icon": "$(tools)"
       },
       {
+        "command": "omniscript.newProject",
+        "title": "OmniScript: Create project..."
+      },
+      {
+        "command": "omniscript.newLibrary",
+        "title": "OmniScript: Create library..."
+      },
+      {
         "command": "omniscript.androidRun",
         "title": "OmniScript: Run on Android phone (build APK, install, start)",
         "icon": "$(device-mobile)"
@@ -797,7 +805,77 @@
         }
       ]
     },
+    "walkthroughs": [
+      {
+        "id": "omniscript.gettingStarted",
+        "title": "Get started with OmniScript",
+        "description": "Find the engine, make a project, run it, add packages and try a GUI app or your phone.",
+        "steps": [
+          {
+            "id": "engine",
+            "title": "Point the extension at the engine",
+            "description": "OmniScript runs through the Osengine compiler. If it is not found automatically, choose it here.\n[Select engine](command:omniscript.selectEngine)",
+            "media": { "markdown": "media/walkthrough/1-engine.md" },
+            "completionEvents": [ "onCommand:omniscript.selectEngine", "onSettingChanged:omniscript.enginePath" ]
+          },
+          {
+            "id": "project",
+            "title": "Create a project or a library",
+            "description": "A project has an omni.json and src/main.os. A library can be published for others.\n[Create project](command:omniscript.newProject)\n[Create library](command:omniscript.newLibrary)",
+            "media": { "markdown": "media/walkthrough/2-project.md" },
+            "completionEvents": [ "onCommand:omniscript.newProject", "onCommand:omniscript.newLibrary" ]
+          },
+          {
+            "id": "run",
+            "title": "Run, build and build-and-run",
+            "description": "Use the actions above function main, or run the open file now.\n[Run the open file](command:omniscript.run)",
+            "media": { "markdown": "media/walkthrough/3-run.md" },
+            "completionEvents": [ "onCommand:omniscript.run", "onCommand:omniscript.buildRun" ]
+          },
+          {
+            "id": "safety",
+            "title": "Safety checks and hints",
+            "description": "See problems while you type, and run the full safety check.\n[Safety check](command:omniscript.safety)\n[Turn hints on or off](command:omniscript.toggleSafetyHints)",
+            "media": { "markdown": "media/walkthrough/4-safety.md" },
+            "completionEvents": [ "onCommand:omniscript.safety", "onCommand:omniscript.toggleSafetyHints" ]
+          },
+          {
+            "id": "packages",
+            "title": "Add a package",
+            "description": "The Packages view reads omni.json and runs Osengine pkg for you.\n[Add a dependency](command:omniscript.pkg.add)",
+            "media": { "markdown": "media/walkthrough/5-packages.md" },
+            "completionEvents": [ "onCommand:omniscript.pkg.add" ]
+          },
+          {
+            "id": "gui",
+            "title": "Make a window",
+            "description": "Start from a Canvas or Ui template.\n[New GUI app](command:omniscript.newGuiApp)",
+            "media": { "markdown": "media/walkthrough/6-gui.md" },
+            "completionEvents": [ "onCommand:omniscript.newGuiApp" ]
+          },
+          {
+            "id": "android",
+            "title": "Run on your phone",
+            "description": "Build an APK, install it over USB and start it.\n[Set up Android tools](command:omniscript.setup)\n[Run on Android](command:omniscript.androidRun)",
+            "media": { "markdown": "media/walkthrough/7-android.md" },
+            "completionEvents": [ "onCommand:omniscript.androidRun" ]
+          },
+          {
+            "id": "help",
+            "title": "Report a bug or ask for a feature",
+            "description": "A pre-filled GitHub issue, with no source code sent.\n[Report a bug](command:omniscript.feedback.bug)\n[Open the documentation](command:omniscript.feedback.docs)",
+            "media": { "markdown": "media/walkthrough/8-help.md" },
+            "completionEvents": [ "onCommand:omniscript.feedback.bug", "onCommand:omniscript.feedback.suggestion", "onCommand:omniscript.feedback.feedback" ]
+          }
+        ]
+      }
+    ],
     "viewsWelcome": [
+      {
+        "view": "explorer",
+        "contents": "Start an OmniScript program or a publishable library.\n[Create OmniScript Project](command:omniscript.newProject)\n[Create OmniScript Library](command:omniscript.newLibrary)",
+        "when": "workbenchState == empty"
+      },
       {
         "view": "omniscript.packages",
         "contents": "No omni.json in this project.\n[Create a project](command:omniscript.pkg.init)"
@@ -813,7 +891,8 @@
     "Programming Languages"
   ],
   "activationEvents": [
-    "onLanguage:omniscript"
+    "onLanguage:omniscript",
+    "workspaceContains:omni.json"
   ],
   "devDependencies": {
     "@vscode/vsce": "^3.0.0"
